@@ -142,7 +142,7 @@
     init() {
       var self = this;
       return this._enqueue(function (task) {
-        return task.expect('uci', function (line) { return line === 'uciok'; }, 20000)
+        return task.expect('uci', function (line) { return line === 'uciok'; }, 180000)
           .then(function () {
             task.send('setoption name Hash value 32');
             return task.expect('isready', function (line) { return line === 'readyok'; }, 20000);

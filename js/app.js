@@ -1182,7 +1182,6 @@
 
     bindEvents();
     global.addEventListener('pagehide', saveLive);
-    global.EloCoach.init(renderMoves);
     setStatus('Загрузка движка...', 'busy');
 
     state.engine = new global.EloEngine({
@@ -1195,6 +1194,7 @@
       },
       onReady: function () {
         el['btn-new'].disabled = false;
+        global.EloCoach.init(renderMoves);
         resume();
       },
       onError: function (err) {
