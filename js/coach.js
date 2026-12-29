@@ -12,7 +12,7 @@
 
   C.init = function (onUpdate) {
     redraw = onUpdate;
-    if (document.body.dataset.page !== 'coach') return;
+    if (document.body.dataset.page !== 'coach' && !g.EloPrefs.rated) { box().hidden = true; return; }
         engine = new g.EloEngine({ workerPath: './engine/stockfish-19-lite-single.js' });
     engine.init().catch(function () { box().textContent = 'Тренер не загрузился. Обновите страницу.'; });
   };
@@ -28,7 +28,7 @@
     if (game.in_checkmate()) return Promise.resolve({ cp: game.turn() === 'w' ? -10000 : 10000, mate: 0 });
     if (game.in_draw()) return Promise.resolve({ cp: 0, mate: null });
     if (cache.has(fen)) return Promise.resolve(cache.get(fen));
-    return engine.evaluatePosition(fen, 12, 500).then(function (r) { if (r) cache.set(fen, r); return r; });
+    return engine.evaluatePosition(fen, 12, 350).then(function (r) { if (r) cache.set(fen, r); return r; });
   }
 
   C.review = function (state) {
@@ -38,6 +38,16 @@
     var sans = state.sans.slice(0, ply + 1), uci = state.ucis[ply];
     var legal = new g.Chess(entry.fenBefore).moves().length;
     if (entry.color === state.color) box().textContent = 'Оцениваю ' + sans[ply] + '…';
+    if (entry.color === state.color) {
+      badge();
+      mark(uci, '#cbd5e1', '…');
+      /* Теория дебюта видна без расчёта */
+      if (A.isBookMove(sans.slice(0, ply), sans[ply])) {
+        C.byPly[ply] = { ply: ply, san: sans[ply], color: entry.color, type: 'book', lossCp: 0, isBest: false };
+        C.show(C.byPly[ply], uci);
+        redraw();
+      }
+    }
     queue = queue.then(function () {
       if (token !== run) return;
       return evaluate(entry.fenBefore).then(function (before) {
@@ -108,20 +118,23 @@
     head.textContent = cat.icon + ' ' + r.san + ': ' + cat.label.toLowerCase();
     var note = document.createElement('p');
     note.textContent = TEXT[r.type];
-    if (!r.isBest && r.type !== 'book' && r.bestMove && g.EloPrefs.arrow) {
+    if (!r.isBest && r.type !== 'book' && r.bestMove && g.EloPrefs.arrow && document.body.dataset.page === 'coach') {
       note.textContent += ' Лучше было ' + r.bestMove.slice(0, 2) + '–' + r.bestMove.slice(2, 4) + '.';
     }
     note.textContent += r.threat || '';
     el.append(head, note);
-    var sq = document.querySelector('#board .square-' + uci.slice(2, 4));
-    if (sq) {
-      var b = document.createElement('i');
-      b.className = 'square-badge';
-      b.style.background = cat.color;
-      b.textContent = cat.icon;
-      sq.appendChild(b);
-    }
+    mark(uci, cat.color, cat.icon);
   };
+
+  function mark(uci, color, icon) {
+    var sq = document.querySelector('#board .square-' + uci.slice(2, 4));
+    if (!sq) return;
+    var b = document.createElement('i');
+    b.className = 'square-badge';
+    b.style.background = color;
+    b.textContent = icon;
+    sq.appendChild(b);
+  }
 
   function badge() { document.querySelectorAll('.square-badge').forEach(function (n) { n.remove(); }); }
 

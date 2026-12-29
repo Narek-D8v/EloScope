@@ -1,6 +1,6 @@
 /* Настройки, общие для всех страниц */
 (function (g) {
-  var P = { voice: true, autoq: false, pieces: 'staunty', coach: true, arrow: true, sound: true, board: 'wood' };
+  var P = { rated: true, voice: true, autoq: false, pieces: 'staunty', coach: true, arrow: true, sound: true, board: 'wood' };
   try { Object.assign(P, JSON.parse(localStorage.getItem('eloscope_prefs'))); } catch (e) {}
   P.save = function () { try { localStorage.setItem('eloscope_prefs', JSON.stringify(P)); } catch (e) {} P.apply(); };
   P.apply = function () { document.documentElement.dataset.board = P.board; };

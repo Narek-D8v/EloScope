@@ -12,6 +12,7 @@
 <body>
 <header class="topbar"><div class="brand">◈ EloScope</div><nav class="site-nav"><a href="./index.html">Игра на рейтинг</a><a href="./coach.html">Тренер</a><a href="./stats.html">Статистика</a><a href="./analyze.html">Анализ</a><a href="./archive.html">Архив</a><a href="./puzzles.html">Задачи</a><a href="./settings.html" aria-current=page>Настройки</a></nav></header>
 <main class="page"><h1>Настройки</h1><div class="card">
+<label>Оценки ходов в игре на рейтинг<input type="checkbox" id="rated"></label>
 <label>Показывать лучший ход<input type="checkbox" id="arrow"></label>
 <label>Звук ходов<input type="checkbox" id="sound"></label>
 <label>Фигуры<select id="pieces"><option value="staunty">Объёмные</option><option value="wikipedia">Классические</option></select></label>
@@ -22,7 +23,7 @@
 <button class="btn btn-ghost" id="export">Скачать копию прогресса</button>
 <label>Восстановить из файла<input type="file" id="import" accept=".json"></label><p id="msg" role="status"></p></div></main>
 <script>
-['autoq','pieces','arrow','sound','board'].forEach(function (k) {
+['rated','autoq','pieces','arrow','sound','board'].forEach(function (k) {
   var el = document.getElementById(k), prop = el.type === 'checkbox' ? 'checked' : 'value';
   el[prop] = EloPrefs[k];
   el.onchange = function () { EloPrefs[k] = el[prop]; EloPrefs.save(); };

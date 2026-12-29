@@ -740,7 +740,7 @@
 
   function peek(ply) {
     var r = global.EloCoach.byPly[ply];
-    if (state.review || !r || !r.bestMove) return;
+    if (state.review || state.mode !== 'coach' || !r || !r.bestMove) return;
     state.board.position(state.fens[ply], false);
     showArrow(r.bestMove);
     setTimeout(function () {
