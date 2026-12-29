@@ -7,13 +7,18 @@
   <title>EloScope — оценка уровня в шахматах</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./pages.css">
+  <script src="./js/prefs.js"></script>
+<link rel="manifest" href="./manifest.webmanifest">
 </head>
-<body>
+<body data-page="play">
   <header class="topbar">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">◈</span>
       <span>EloScope</span>
     </div>
+
+    <nav class="site-nav"><a href="./index.html" aria-current="page">Игра на рейтинг</a><a href="./coach.html">Тренер</a><a href="./stats.html">Статистика</a><a href="./analyze.html">Анализ</a><a href="./archive.html">Архив</a><a href="./puzzles.html">Задачи</a><a href="./settings.html">Настройки</a></nav>
 
     <nav class="mode-tabs" id="mode-tabs" aria-label="Режимы игры">
       <button type="button" class="mode-tab" data-mode="bullet"><span>Пуля</span><span class="mode-time">1+0</span></button>
@@ -91,11 +96,24 @@
     </section>
 
     <aside class="side-panel">
+      <div class="card coach" id="coach" aria-live="polite">Тренер оценит каждый ход по ходу партии.</div>
+
       <div class="card controls">
         <div class="control-row">
           <button type="button" id="btn-new" class="btn btn-primary">Новая партия</button>
           <button type="button" id="btn-resign" class="btn btn-ghost" disabled>Сдаться</button>
         </div>
+
+        <div class="control-row">
+          <button type="button" id="btn-hint" class="btn btn-ghost" title="Партия не пойдёт в рейтинг (H)">Подсказка</button>
+          <button type="button" id="btn-flip" class="btn btn-ghost" title="F">Перевернуть доску</button>
+        </div>
+
+        <label class="toggle"><input type="checkbox" id="voice"> Тренер говорит вслух</label>
+        <button type="button" id="btn-undo" class="btn btn-ghost">Вернуть ход</button>
+        <label class="toggle"><input type="checkbox" id="autoq"> Сразу превращать в ферзя</label>
+
+        <label class="toggle">Дебют <select id="drill"><option value="">обычная партия</option></select></label>
 
         <div class="color-picker">
           <span class="field-label">Ваш цвет</span>
@@ -148,7 +166,7 @@
   </main>
 
   <footer class="footer">
-    Stockfish 19 Lite (однопоточный WASM) · работает без бэкенда · рейтинг хранится в вашем браузере
+    Соперник — бот на Stockfish 19 Lite · работает без бэкенда · рейтинг хранится в вашем браузере
   </footer>
 
   <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
@@ -158,6 +176,12 @@
   <script src="./js/engine.js"></script>
   <script src="./js/rating.js"></script>
   <script src="./js/analysis.js"></script>
+  <script src="./js/archive.js"></script>
+  <script src="./js/extras.js"></script>
+  <script src="./js/human.js"></script>
+  <script src="./js/voice.js"></script>
+  <script src="./js/draw.js"></script>
+  <script src="./js/coach.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>

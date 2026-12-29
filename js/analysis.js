@@ -3,9 +3,10 @@
   'use strict';
 
   var CATEGORIES = {
-    brilliant:  { label: 'Бриллиант', short: 'Бриллиант', icon: '💎', color: '#a855f7' },
+    brilliant:  { label: 'Бриллиант', short: 'Бриллиант', icon: '!!', color: '#22d3ee' },
     best:       { label: 'Лучший',    short: 'Лучший',    icon: '★',  color: '#22c55e' },
-    great:      { label: 'Отличный',  short: 'Отличный',  icon: '✓',  color: '#4ade80' },
+    great:      { label: 'Сильный ход', short: 'Сильный', icon: '!',  color: '#2dd4bf' },
+    excellent:  { label: 'Отличный',  short: 'Отличный',  icon: '✓',  color: '#4ade80' },
     good:       { label: 'Хороший',   short: 'Хороший',   icon: '•',  color: '#86efac' },
     book:       { label: 'Дебют',     short: 'Книга',     icon: '📖', color: '#94a3b8' },
     inaccuracy: { label: 'Неточность', short: 'Неточн.',  icon: '?!', color: '#eab308' },
@@ -59,6 +60,22 @@
     return balance;
   }
 
+  /* Жертва: после лучшего ответа соперника материала заметно меньше, чем до хода */
+  function isSacrifice(entry, after, moverCpBefore) {
+    if (!after.bestMove || moverCpBefore > 600) return false;
+    try {
+      var g = new global.Chess(entry.fenAfter);
+      var u = after.bestMove;
+      if (!g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' })) return false;
+      var net = (materialBalance(g.fen()) - materialBalance(entry.fenBefore)) * (entry.color === 'w' ? 1 : -1);
+      return net <= -200;
+    } catch (e) { return false; }
+  }
+
+  function isOnly(before, sign, legal) {
+    return legal > 1 && before.second != null && sign * (cpToWinPercent(before.cp) - cpToWinPercent(before.second)) >= 10;
+  }
+
   function uciOf(move) {
     return (move.from || '') + (move.to || '') + (move.promotion || '');
   }
@@ -78,16 +95,15 @@
     var winDrop = info.winDrop || 0;
 
     if (info.isBook) return 'book';
-    if (loss >= 200 || winDrop >= 10 || info.isMateMissed) return 'blunder';
-    if (loss >= 80 || winDrop >= 5) return 'mistake';
-    if (loss >= 30 || winDrop >= 2) return 'inaccuracy';
-
-    // Жертва материала без провала оценки
-    if (info.materialChange <= -100 && loss <= 30) return 'brilliant';
-    if (info.isBest || loss <= 8) return 'best';
-    if (loss <= 20 && (info.complexity || 0) > 0.6) return 'great';
-    if (loss <= 30) return 'good';
-    return 'inaccuracy';
+    if (info.isMateMissed && winDrop >= 10) return 'blunder';
+    if (info.sacrifice && winDrop < 2) return 'brilliant';
+    if (info.isBest && info.onlyMove) return 'great';
+    if (info.isBest || winDrop < 0.5) return 'best';
+    if (winDrop < 2) return 'excellent';
+    if (winDrop < 5) return 'good';
+    if (winDrop < 10) return 'inaccuracy';
+    if (winDrop < 20) return 'mistake';
+    return 'blunder';
   }
 
   function hashString(text) {
@@ -101,7 +117,7 @@
 
   function loadCachedReview(pgn, depth) {
     try {
-      var raw = global.localStorage.getItem('eloscope_review_cache');
+      var raw = global.localStorage.getItem('eloscope_review_cache_v3');
       if (!raw) return null;
       var cache = JSON.parse(raw) || {};
       var key = hashString(pgn || '') + '_' + depth;
@@ -113,13 +129,13 @@
 
   function saveCachedReview(pgn, depth, review) {
     try {
-      var raw = global.localStorage.getItem('eloscope_review_cache');
+      var raw = global.localStorage.getItem('eloscope_review_cache_v3');
       var cache = raw ? JSON.parse(raw) : {};
       var key = hashString(pgn || '') + '_' + depth;
       cache[key] = review;
       var keys = Object.keys(cache);
       if (keys.length > 8) delete cache[keys[0]];
-      global.localStorage.setItem('eloscope_review_cache', JSON.stringify(cache));
+      global.localStorage.setItem('eloscope_review_cache_v3', JSON.stringify(cache));
     } catch (err) {
       // Кэш — необязательная оптимизация, при переполнении просто пропускаем
     }
@@ -169,7 +185,8 @@
       var loss = entry.color === 'w'
         ? Math.max(0, before.cp - after.cp)
         : Math.max(0, after.cp - before.cp);
-      var winDrop = cpToWinPercent(before.cp) - cpToWinPercent(after.cp);
+      var sign = entry.color === 'w' ? 1 : -1;
+      var winDrop = Math.max(0, sign * (cpToWinPercent(before.cp) - cpToWinPercent(after.cp)));
       var materialChange = (materialBalance(entry.fenAfter) - materialBalance(entry.fenBefore)) *
         (entry.color === 'w' ? 1 : -1);
       // before.mate > 0: у игрока был мат; после хода мат у игрока пропал (или появился у соперника)
@@ -185,7 +202,8 @@
         lossCp: loss,
         winDrop: winDrop,
         isMateMissed: isMateMissed,
-        materialChange: materialChange,
+        sacrifice: isSacrifice(entry, after, sign * before.cp),
+        onlyMove: isOnly(before, sign, entry.legalMoves),
         isBest: isBest,
         isBook: isBook,
         complexity: complexity
@@ -217,7 +235,7 @@
         if (type === 'brilliant') stats.brilliant += 1;
         else if (type === 'best') stats.best += 1;
         else if (type === 'great') stats.great += 1;
-        else if (type === 'good') stats.good += 1;
+        else if (type === 'good' || type === 'excellent') stats.good += 1;
         else if (type === 'book') stats.book += 1;
         else if (type === 'inaccuracy') stats.inaccuracies += 1;
         else if (type === 'mistake') stats.mistakes += 1;
@@ -246,6 +264,8 @@
   }
 
   global.EloAnalysis = {
+    isSacrifice: isSacrifice,
+    isOnly: isOnly,
     CATEGORIES: CATEGORIES,
     BOOK_LINES: BOOK_LINES,
     cpToWinPercent: cpToWinPercent,

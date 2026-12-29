@@ -1,0 +1,1 @@
+Текстуры досок из lichess-org/lila (авторы lila и pirouetti), AGPLv3+.

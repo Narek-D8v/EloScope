@@ -207,7 +207,7 @@
       var capMs = Math.max(50, Math.round(maxTimeMs || 600));
       return this._enqueue(function (task) {
         task.send('setoption name UCI_LimitStrength value false');
-        task.send('setoption name MultiPV value 1');
+        task.send('setoption name MultiPV value 2');
         return task.expect('isready', function (line) { return line === 'readyok'; }, 10000)
           .then(function () {
             task.infoLines.length = 0;
@@ -270,14 +270,19 @@
         fallback.push(lines[i]);
         if (!/\b(lowerbound|upperbound)\b/.test(lines[i])) clean.push(lines[i]);
       }
-      var pool = clean.length ? clean : fallback;
+      var all = clean.length ? clean : fallback;
+      var pool = all.filter(function (l) { return !/ multipv 2 /.test(l); });
+      var alt = all.filter(function (l) { return / multipv 2 /.test(l); }).pop();
+      var am = alt && scoreRe.exec(alt);
+      var second = am ? (am[1] === 'mate' ? (+am[2] > 0 ? 10000 : -10000) : +am[2]) : null;
+      if (second !== null && fen.split(' ')[1] === 'b') second = -second;
       if (!pool.length) return null;
 
       var last = pool[pool.length - 1];
       var match = scoreRe.exec(last);
       var type = match[1];
       var value = parseInt(match[2], 10);
-      var cp = type === 'mate' ? (value >= 0 ? 10000 : -10000) : value;
+      var cp = type === 'mate' ? (value > 0 ? 10000 : -10000) : value;
 
       // Stockfish отдаёт оценку относительно стороны, чья очередь ходить
       if (fen.split(' ')[1] === 'b') cp = -cp;
@@ -285,6 +290,7 @@
       var depthMatch = /info depth (\d+)/.exec(last);
       return {
         cp: cp,
+        second: second,
         mate: type === 'mate' ? value : null,
         depth: depthMatch ? parseInt(depthMatch[1], 10) : 0
       };

@@ -45,6 +45,9 @@
     }
   };
 
+  MODES.coach = { name: 'Тренер', label: 'без часов', baseMs: 864e5, incMs: 0, engineMoveTime: 300,
+    analysisDepth: 10, analysisCapMs: 400, storageKey: 'eloscope_coach' };
+
   var $ = global.jQuery;
   var el = {};
   var state = {
@@ -228,11 +231,13 @@
     Array.prototype.forEach.call(el['mode-tabs'].querySelectorAll('.mode-tab'), function (tab) {
       tab.classList.toggle('active', tab.dataset.mode === state.mode);
     });
+    document.body.dataset.mode = state.mode;
     el['mode-info'].textContent = mode.label + ' · глубина анализа ' + mode.analysisDepth;
     updateRatingBadge();
   }
 
   function updateClocksUi() {
+    global.EloExtras.clocks(state);
     var player = state.clockPlayer;
     var opponent = state.clockOpponent;
     el['clock-player-time'].textContent = global.EloClock.format(player.remainingMs());
@@ -244,7 +249,7 @@
   }
 
   function lockBoard(locked) {
-    document.getElementById('board').classList.toggle('locked', !!locked);
+    document.getElementById('board').classList.toggle('locked', !!locked && state.phase !== 'playing');
   }
 
   function highlightLastMove(move) {
@@ -289,6 +294,7 @@
 
   /* Небольшая оценка во время партии: только когда игрок думает, не смешивается с ходом движка */
   function scheduleLiveEval() {
+    if (state.mode !== 'coach') return;
     var token = state.turnToken;
     var fen = state.game.fen();
     state.engine.evaluatePosition(fen, 5, 100).then(function (evaluation) {
@@ -332,7 +338,8 @@
 
   function makeMoveCell(san, ply, extraClass) {
     var cell = document.createElement('span');
-    var review = state.review && state.review.byPly[ply];
+    var base = ' move-cell';
+    var review = state.review ? state.review.byPly[ply] : global.EloCoach.byPly[ply];
     if (state.review) {
       cell.className = 'move-cell' + (extraClass ? ' ' + extraClass : '') +
         (review ? ' review-' + review.type : '') +
@@ -349,6 +356,13 @@
     } else if (extraClass) {
       cell.className = extraClass;
     }
+    if (!state.review && review) {
+      var live = document.createElement('span');
+      live.className = 'move-tag';
+      live.textContent = global.EloAnalysis.CATEGORIES[review.type].icon;
+      cell.appendChild(live);
+    }
+    if (!state.review) { cell.className += base; cell.dataset.ply = String(ply); }
     var text = document.createElement('span');
     text.className = 'san-text';
     text.textContent = san;
@@ -357,6 +371,7 @@
   }
 
   function renderMoves() {
+    global.EloExtras.moves(state);
     var list = el['moves-list'];
     list.textContent = '';
     var history = state.game.history({ verbose: true });
@@ -395,7 +410,7 @@
     var box = el['result-summary'];
     box.textContent = '';
     var cats = global.EloAnalysis.CATEGORIES;
-    var order = ['brilliant', 'best', 'great', 'good', 'book', 'inaccuracy', 'mistake', 'blunder'];
+    var order = ['brilliant', 'great', 'best', 'good', 'book', 'inaccuracy', 'mistake', 'blunder'];
     order.forEach(function (key) {
       var count = stats[key === 'book' ? 'book' : key === 'brilliant' ? 'brilliant'
         : key === 'best' ? 'best' : key === 'great' ? 'great'
@@ -426,9 +441,10 @@
       }
     }
     renderEvalBar(cp);
+    global.EloCoach.show(shown > 0 ? state.review.byPly[shown - 1] : null, state.ucis[shown - 1]);
 
     var prev = shown > 0 ? state.review.byPly[shown - 1] : null;
-    if (prev && !prev.isBest && prev.bestMove && prev.bestMove !== prev.playedUci) {
+    if (prev && prev.bestMove) {
       showArrow(prev.bestMove);
     } else {
       hideArrow();
@@ -490,8 +506,71 @@
     el['promotion-picker'].hidden = false;
   }
 
+  function locked() {
+    var busy = state.mode !== 'coach' && state.phase === 'analyzing' || (state.phase === 'playing' && state.movesLog.length > 1);
+    if (busy) setStatus(state.phase === 'analyzing' ? 'Дождитесь конца анализа' : 'Сначала доиграйте партию или сдайтесь', 'busy');
+    return busy;
+  }
+
+  var LIVE = 'eloscope_live' + (document.body.dataset.page === 'coach' ? '_coach' : '');
+
+  function saveLive() {
+    try {
+      if (state.phase !== 'playing') return;
+      localStorage.setItem(LIVE, JSON.stringify({
+        mode: state.mode, color: state.color, sans: state.sans, hinted: state.hinted,
+        me: state.clockPlayer.remainingMs(), foe: state.clockOpponent.remainingMs()
+      }));
+    } catch (e) {}
+  }
+
+  function resume() {
+    var s;
+    try { s = JSON.parse(localStorage.getItem(LIVE)); } catch (e) {}
+    if (!s || !s.sans || !s.sans.length || !MODES[s.mode]) return startNewGame();
+    state.mode = s.mode;
+    var chosen = state.colorMode;
+    state.colorMode = s.color;
+    updateModeUi();
+    startNewGame();
+    state.colorMode = chosen;
+    state.hinted = s.hinted;
+    seed(s.sans, s.me, s.foe);
+  }
+
+  function seed(sans, me, foe) {
+    state.turnToken += 1;
+    state.engine.cancelAll();
+    state.clockPlayer.stop();
+    state.clockOpponent.stop();
+    sans.forEach(function (san) {
+      var before = state.game.fen(), legal = state.game.moves().length;
+      var m = state.game.move(san);
+      if (m.color === state.color) {
+        state.movesLog.push({ fenBefore: before, fenAfter: state.game.fen(), color: m.color, san: m.san,
+          uci: global.EloAnalysis.uciOf(m), plyBefore: state.fens.length - 1, legalMoves: legal });
+      }
+      state.fens.push(state.game.fen());
+      state.sans.push(m.san);
+      state.ucis.push(global.EloAnalysis.uciOf(m));
+      state.lastMove = m;
+    });
+    state.clockPlayer.savedMs = me || state.clockPlayer.savedMs;
+    state.clockOpponent.savedMs = foe || state.clockOpponent.savedMs;
+    state.board.position(state.game.fen(), false);
+    highlightLastMove(state.lastMove);
+    renderMoves();
+    updateClocksUi();
+    var mine = state.game.turn() === state.color;
+    lockBoard(!mine);
+    (mine ? state.clockPlayer : state.clockOpponent).start();
+    setStatus(mine ? 'Партия восстановлена, ваш ход' : 'Соперник думает...', mine ? 'ready' : 'busy');
+    if (!mine) scheduleEngineMove();
+  }
+
   function startNewGame() {
     if (!state.engine || !state.engine.ready) return;
+    if (locked()) return;
 
     state.turnToken += 1;
     state.analysisToken += 1;
@@ -504,6 +583,8 @@
     state.lastMove = null;
     state.result = null;
     state.review = null;
+    state.hinted = state.mode === 'coach';
+    state.premove = null;
     hidePromotion();
     hideResult();
     el['analysis-progress'].hidden = true;
@@ -522,11 +603,12 @@
     var engineElo = global.EloRating.engineEloFor(profile);
 
     el['player-name'].textContent = 'Вы (' + (state.color === 'w' ? 'белые' : 'чёрные') + ')';
-    el['opponent-name'].textContent = 'Stockfish · ~' + engineElo;
+    el['opponent-name'].textContent = global.EloHuman.start(engineElo);
 
     state.board.orientation(state.color === 'w' ? 'white' : 'black');
     state.board.position('start', false);
     highlightLastMove(null);
+    global.EloCoach.reset();
     renderMoves();
     updateRatingBadge();
 
@@ -546,22 +628,125 @@
     } else {
       lockBoard(true);
       state.clockOpponent.start();
-      setStatus('Движок думает...', 'busy');
+      setStatus('Соперник думает...', 'busy');
       scheduleEngineMove();
+    }
+    if (state.drill) {
+      state.hinted = true;
+      seed(state.drill.split(' '));
+      setStatus('Тренировка дебюта, рейтинг не меняется', 'ready');
     }
   }
 
   function handleDrop(from, to, piece) {
+    if (from === to) { setTimeout(function () { tap(from); }); return 'snapback'; }
+    if (state.phase === 'playing' && state.game.turn() !== state.color) {
+      if (piece.charAt(0) === state.color) setPremove(from, to);
+      return 'snapback';
+    }
+    select(null);
     if (state.phase !== 'playing' || state.game.turn() !== state.color || state.pendingPromotion) {
       return 'snapback';
     }
     var isPawn = piece.charAt(1) === 'P';
     var lastRank = state.color === 'w' ? '8' : '1';
-    if (isPawn && to.charAt(1) === lastRank) {
+    if (isPawn && to.charAt(1) === lastRank && !global.EloPrefs.autoq) {
       showPromotion(from, to);
       return 'snapback';
     }
     return tryPlayerMove(from, to, 'q');
+  }
+
+  var picked = null;
+
+  function select(sq) {
+    picked = sq;
+    $('#board .square-55d63').removeClass('pick target');
+    if (!sq) return;
+    $('#board .square-' + sq).addClass('pick');
+    state.game.moves({ square: sq, verbose: true }).forEach(function (m) {
+      $('#board .square-' + m.to).addClass('target');
+    });
+  }
+
+  function setPremove(from, to) {
+    state.premove = from ? [from, to] : null;
+    $('#board .square-55d63').removeClass('premove');
+    if (from) $('#board .square-' + from + ', #board .square-' + to).addClass('premove');
+  }
+
+  function runPremove() {
+    var p = state.premove;
+    if (!p) return;
+    setPremove(null);
+    if (!state.game.moves({ square: p[0], verbose: true }).some(function (m) { return m.to === p[1]; })) return;
+    handleDrop(p[0], p[1], state.color + state.game.get(p[0]).type.toUpperCase());
+    state.board.position(state.game.fen(), false);
+  }
+
+  function tap(sq) {
+    if (state.phase !== 'playing' || state.pendingPromotion) return;
+    var own = state.game.get(sq);
+    if (own && own.color === state.color) return select(sq);
+    if (state.game.turn() !== state.color) {
+      if (picked) setPremove(picked, sq);
+      select(null);
+      return;
+    }
+    var from = picked;
+    select(null);
+    if (!from || !state.game.moves({ square: from, verbose: true }).some(function (m) { return m.to === sq; })) return;
+    handleDrop(from, sq, state.color + state.game.get(from).type.toUpperCase());
+    state.board.position(state.game.fen(), false);
+  }
+
+  function flip() {
+    state.board.flip();
+    select(null);
+    highlightLastMove(state.lastMove);
+    if (state.review) goToReviewPly(state.review.ply);
+  }
+
+  function hint() {
+    if (state.mode !== 'coach') return;
+    if (state.phase !== 'playing' || state.game.turn() !== state.color) return;
+    state.hinted = true;
+    hideArrow();
+    global.EloCoach.hint(state, showArrow);
+  }
+
+  function takeback() {
+    if (state.mode !== 'coach' || state.phase !== 'playing' || !state.movesLog.length) return;
+    state.turnToken += 1;
+    state.engine.cancelAll();
+    var m;
+    do {
+      m = state.game.undo();
+      state.fens.pop(); state.sans.pop(); state.ucis.pop();
+      if (m.color === state.color) state.movesLog.pop();
+    } while (m.color !== state.color);
+    global.EloCoach.drop(state.sans.length);
+    state.premove = null;
+    state.lastMove = state.game.history({ verbose: true }).pop() || null;
+    hideArrow();
+    state.board.position(state.game.fen(), false);
+    highlightLastMove(state.lastMove);
+    renderMoves();
+    state.clockOpponent.stop();
+    state.clockPlayer.start();
+    lockBoard(false);
+    setStatus('Ваш ход', 'ready');
+  }
+
+  function peek(ply) {
+    var r = global.EloCoach.byPly[ply];
+    if (state.review || !r || !r.bestMove) return;
+    state.board.position(state.fens[ply], false);
+    showArrow(r.bestMove);
+    setTimeout(function () {
+      hideArrow();
+      state.board.position(state.game.fen(), false);
+    }, 2000);
   }
 
   function tryPlayerMove(from, to, promotion) {
@@ -585,7 +770,8 @@
       san: move.san,
       uci: global.EloAnalysis.uciOf(move),
       plyBefore: state.fens.length - 1,
-      legalMoves: legalMoves
+      legalMoves: legalMoves,
+      clock: state.clockPlayer.remainingMs()
     });
     state.fens.push(state.game.fen());
     state.sans.push(move.san);
@@ -599,12 +785,14 @@
     state.lastMove = move;
     highlightLastMove(move);
     renderMoves();
+    global.EloCoach.review(state);
 
     if (checkGameEnd()) return true;
+    setTimeout(saveLive);
 
     lockBoard(true);
     state.clockOpponent.start();
-    setStatus('Движок думает...', 'busy');
+    setStatus('Соперник думает...', 'busy');
     scheduleEngineMove();
     return true;
   }
@@ -636,7 +824,9 @@
         setStatus('Движок прерван', 'busy');
         return;
       }
-      applyEngineMove(uci);
+      global.setTimeout(function () {
+        if (token === state.turnToken && state.phase === 'playing') applyEngineMove(uci);
+      }, global.EloHuman.delay(state, uci));
     }).catch(function (err) {
       if (token !== state.turnToken) return;
       setStatus('Ошибка движка: ' + err.message, 'busy');
@@ -663,10 +853,11 @@
     state.fens.push(state.game.fen());
     state.sans.push(move.san);
     state.ucis.push(global.EloAnalysis.uciOf(move));
-    state.board.position(state.game.fen(), false);
+    state.board.position(state.game.fen(), true);
     state.lastMove = move;
     highlightLastMove(move);
     renderMoves();
+    global.EloCoach.review(state);
 
     if (checkGameEnd()) return;
 
@@ -674,6 +865,8 @@
     state.clockPlayer.start();
     setStatus('Твой ход', 'ready');
     scheduleLiveEval();
+    saveLive();
+    runPremove();
   }
 
   function checkGameEnd() {
@@ -700,6 +893,13 @@
   function handleFlag(clock) {
     if (state.phase !== 'playing') return;
     var playerFlagged = clock === state.clockPlayer;
+    global.EloExtras.flag();
+    var winner = playerFlagged ? opponentColor() : state.color;
+    var army = state.game.fen().split(' ')[0].replace(winner === 'w' ? /[^PNBRQ]/g : /[^pnbrq]/g, '').toLowerCase();
+    if (army === '' || army === 'n' || army === 'b') {
+      endGame({ winner: null, reason: 'Ничья по времени', detail: 'Нечем поставить мат' });
+      return;
+    }
     endGame({
       winner: playerFlagged ? opponentColor() : state.color,
       reason: 'Флажок',
@@ -708,7 +908,7 @@
   }
 
   function resign() {
-    if (state.phase !== 'playing') return;
+    if (state.phase !== 'playing' || !global.confirm('Сдать партию?')) return;
     endGame({
       winner: opponentColor(),
       reason: 'Сдача',
@@ -737,6 +937,7 @@
   }
 
   function endGame(result) {
+    try { localStorage.removeItem(LIVE); } catch (e) {}
     state.turnToken += 1;
     state.analysisToken += 1;
     state.engine.cancelAll();
@@ -793,7 +994,7 @@
         global.EloAnalysis.saveCachedReview(pgn, mode.analysisDepth, analysis);
       }
 
-      var update = global.EloRating.updateRating(mode.storageKey, {
+      var update = state.hinted ? { newRating: profile.rating, delta: 0 } : global.EloRating.updateRating(mode.storageKey, {
         result: score,
         engineElo: engineElo,
         analysis: analysis.stats
@@ -815,7 +1016,15 @@
       state.phase = 'finished';
       updateRatingBadge();
       renderSummary(analysis.stats);
+      var accuracy = global.EloArchive.add({
+        mode: mode.name, color: state.color, title: el['result-title'].textContent,
+        delta: update.delta, sans: state.sans.slice(), moves: analysis.moves,
+        times: state.movesLog.reduce(function (t, m) { t[m.plyBefore] = m.clock; return t; }, {})
+      });
+      if (accuracy !== null) el['result-detail'].textContent += ' · точность ' + accuracy + '%';
+      if (state.hinted) el['result-detail'].textContent += ' · с подсказкой, рейтинг не изменён';
       enterReview(analysis);
+      global.EloExtras.over(el);
     }).catch(function (err) {
       if (token !== state.analysisToken) return;
       el['analysis-progress'].hidden = true;
@@ -841,7 +1050,7 @@
   function bindEvents() {
     el['mode-tabs'].addEventListener('click', function (event) {
       var tab = event.target.closest('.mode-tab');
-      if (!tab || tab.dataset.mode === state.mode) return;
+      if (!tab || tab.dataset.mode === state.mode || locked()) return;
       state.mode = tab.dataset.mode;
       updateModeUi();
       if (state.engine && state.engine.ready) startNewGame();
@@ -862,6 +1071,29 @@
     });
 
     el['btn-new'].addEventListener('click', startNewGame);
+    document.getElementById('btn-undo').addEventListener('click', takeback);
+    var drill = document.getElementById('drill');
+    global.EloOpenings.list.forEach(function (o) { drill.add(new Option(o[1], o[0])); });
+    drill.onchange = function () {
+      if (locked()) { drill.value = state.drill || ''; return; }
+      state.drill = drill.value;
+      startNewGame();
+    };
+    var autoq = document.getElementById('autoq');
+    autoq.checked = global.EloPrefs.autoq;
+    autoq.onchange = function () { global.EloPrefs.autoq = autoq.checked; global.EloPrefs.save(); };
+    document.getElementById('btn-flip').addEventListener('click', flip);
+    document.getElementById('btn-hint').addEventListener('click', hint);
+    document.getElementById('board').addEventListener('click', function (event) {
+      var sq = event.target.closest('[data-square]');
+      if (sq) tap(sq.getAttribute('data-square'));
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.code === 'KeyF') flip();
+      else if (event.code === 'KeyH') hint();
+      else if (event.code === 'KeyN' && state.phase === 'finished') startNewGame();
+    });
     el['btn-rematch'].addEventListener('click', startNewGame);
     el['btn-resign'].addEventListener('click', resign);
     el['btn-copy-pgn'].addEventListener('click', copyPgn);
@@ -869,7 +1101,9 @@
 
     el['moves-list'].addEventListener('click', function (event) {
       var cell = event.target.closest('.move-cell[data-ply]');
-      if (cell && state.review) goToReviewPly(Number(cell.dataset.ply) + 1);
+      if (!cell) return;
+      if (state.review) goToReviewPly(Number(cell.dataset.ply) + 1);
+      else peek(Number(cell.dataset.ply));
     });
     el['btn-review-prev'].addEventListener('click', function () {
       if (state.review) goToReviewPly(state.review.ply - 1);
@@ -914,6 +1148,7 @@
 
   function boot() {
     initDom();
+    if (document.body.dataset.page === 'coach') state.mode = 'coach';
     updateModeUi();
 
     state.clockPlayer = new global.EloClock({
@@ -934,18 +1169,20 @@
       orientation: 'white',
       draggable: true,
       dropOffBoard: 'snapback',
-      moveSpeed: 0,
+      moveSpeed: 320,
       snapSpeed: 0,
       snapbackSpeed: 0,
       trashSpeed: 0,
       appearSpeed: 0,
-      pieceTheme: './img/chesspieces/wikipedia/{piece}.png',
+      pieceTheme: global.EloPrefs.piece,
       onDrop: handleDrop
     });
     lockBoard(true);
     el['btn-new'].disabled = true;
 
     bindEvents();
+    global.addEventListener('pagehide', saveLive);
+    global.EloCoach.init(renderMoves);
     setStatus('Загрузка движка...', 'busy');
 
     state.engine = new global.EloEngine({
@@ -958,7 +1195,7 @@
       },
       onReady: function () {
         el['btn-new'].disabled = false;
-        startNewGame();
+        resume();
       },
       onError: function (err) {
         setStatus('Не удалось загрузить движок: ' + err.message + ' (проверьте ./engine/*.wasm)', 'busy');

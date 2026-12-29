@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EloScope — Архив партий</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./pages.css">
+<link rel="manifest" href="./manifest.webmanifest">
+<script src="./js/prefs.js"></script>
+</head>
+<body>
+<header class="topbar"><div class="brand">◈ EloScope</div><nav class="site-nav"><a href="./index.html">Игра на рейтинг</a><a href="./coach.html">Тренер</a><a href="./stats.html">Статистика</a><a href="./analyze.html">Анализ</a><a href="./archive.html" aria-current="page">Архив</a><a href="./puzzles.html">Задачи</a><a href="./settings.html">Настройки</a></nav></header>
+<main class="page">
+<h1>Архив партий</h1>
+<section class="card" id="viewer" hidden>
+  <div id="board"></div>
+  <svg id="graph" viewBox="0 0 100 30" preserveAspectRatio="none" role="img" aria-label="График оценки партии"></svg>
+  <p id="info" role="status"></p>
+  <button class="btn btn-ghost" id="prev">Назад</button>
+  <button class="btn btn-ghost" id="next">Вперёд</button>
+  <button class="btn btn-ghost" id="share">Анализ и ссылка</button>
+  <button class="btn btn-ghost" id="pgn">Копировать PGN</button>
+</section>
+<section class="card" id="list">Здесь появятся сыгранные партии. <a href="./index.html">Сыграть первую</a></section>
+</main>
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="./js/analysis.js"></script>
+<script src="./js/archive.js"></script>
+<script src="./js/draw.js"></script>
+<script>
+var games = EloArchive.list(), current, ply, board, chess;
+var $id = function (i) { return document.getElementById(i); };
+function show(n) {
+  ply = Math.max(0, Math.min(current.sans.length, n));
+  chess = new Chess();
+  current.sans.slice(0, ply).forEach(function (san) { chess.move(san); });
+  board.position(chess.fen(), false);
+  var m = current.moves.filter(function (r) { return r.ply === ply - 1; })[0];
+  var cat = m && EloAnalysis.CATEGORIES[m.type];
+  $id('info').textContent = ply ? 'Ход ' + Math.ceil(ply / 2) + ': ' + current.sans[ply - 1] + (cat ? ' ' + cat.icon + ' ' + cat.label : '') : 'Начальная позиция';
+}
+function open_(game) {
+  current = game;
+  $id('viewer').hidden = false;
+  board = board || Chessboard('board', { pieceTheme: EloPrefs.piece });
+  board.resize();
+  board.orientation(game.color === 'w' ? 'white' : 'black');
+  var n = game.sans.length || 1, pts = game.moves.map(function (m) {
+    return ((m.ply + 1) / n * 100) + ',' + (30 - EloAnalysis.cpToWinPercent(m.cpAfter) * 0.3);
+  });
+  $id('graph').innerHTML = '<polygon points="0,30 0,15 ' + pts.join(' ') + ' 100,30"/><line x1="0" x2="100" y1="15" y2="15"/>';
+  $id('graph').onclick = function (e) {
+    var r = this.getBoundingClientRect();
+    show(Math.round((e.clientX - r.left) / r.width * n));
+  };
+  show(0);
+  $id('viewer').scrollIntoView();
+}
+if (games.length) {
+  var list = $id('list');
+  list.textContent = '';
+  var table = list.appendChild(document.createElement('table'));
+  table.innerHTML = '<tr><th>Дата</th><th>Режим</th><th>Итог</th><th>Точность</th><th></th></tr>';
+  games.forEach(function (game) {
+    var row = table.insertRow();
+    [new Date(game.date).toLocaleDateString('ru'), game.mode, game.title, game.accuracy === null ? 'нет' : game.accuracy + '%']
+      .forEach(function (v) { row.insertCell().textContent = v; });
+    var b = row.insertCell().appendChild(document.createElement('button'));
+    b.className = 'btn btn-ghost btn-sm';
+    b.textContent = 'Разобрать';
+    b.onclick = function () { open_(game); };
+  });
+}
+$id('prev').onclick = function () { show(ply - 1); };
+$id('next').onclick = function () { show(ply + 1); };
+$id('share').onclick = function () {
+  var full = new Chess();
+  current.sans.forEach(function (san) { full.move(san); });
+  location.href = './analyze.html#pgn=' + encodeURIComponent(full.pgn());
+};
+$id('pgn').onclick = function () {
+  var full = new Chess();
+  current.sans.forEach(function (san) { full.move(san); });
+  navigator.clipboard.writeText(full.pgn()).then(function () { $id('info').textContent = 'PGN скопирован'; })
+    .catch(function () { $id('info').textContent = full.pgn(); });
+};
+document.addEventListener('keydown', function (e) {
+  if (current && e.key === 'ArrowLeft') show(ply - 1);
+  if (current && e.key === 'ArrowRight') show(ply + 1);
+});
+</script>
+</body>
+</html>

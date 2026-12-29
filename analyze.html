@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EloScope — Анализ</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./pages.css">
+<script src="./js/prefs.js"></script>
+</head>
+<body>
+<header class="topbar"><div class="brand">◈ EloScope</div><nav class="site-nav"><a href="./index.html">Игра на рейтинг</a><a href="./coach.html">Тренер</a><a href="./stats.html">Статистика</a><a href="./analyze.html">Анализ</a><a href="./archive.html">Архив</a><a href="./puzzles.html">Задачи</a><a href="./settings.html">Настройки</a></nav></header>
+<main class="page">
+<h1>Анализ партии</h1>
+<section class="card">
+  <textarea id="src" rows="5" aria-label="PGN или FEN" placeholder="Вставьте PGN из Chess.com или Lichess, или FEN позиции"></textarea>
+  <button class="btn btn-primary" id="run">Разобрать</button>
+  <button class="btn btn-ghost" id="share">Копировать ссылку</button>
+  <label><span>Озвучивать оценки</span><input type="checkbox" id="say"></label>
+  <p id="info" role="status"></p>
+</section>
+<section class="card"><div id="board"></div>
+  <button class="btn btn-ghost" id="prev">Назад</button> <button class="btn btn-ghost" id="next">Вперёд</button>
+</section>
+</main>
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="./js/engine.js"></script>
+<script src="./js/analysis.js"></script>
+<script src="./js/draw.js"></script>
+<script>
+var $id = function (i) { return document.getElementById(i); };
+var board = Chessboard('board', { position: 'start', pieceTheme: EloPrefs.piece });
+var engine = new EloEngine({}), ready = engine.init(), fens = [], sans = [], moves = {}, ply = 0, run = 0;
+function arrow(uci) {
+  document.querySelectorAll('.draw').forEach(function (n) { n.remove(); });
+  if (!uci) return;
+  var fire = function (type, s) { document.querySelector('#board .square-' + s).dispatchEvent(new MouseEvent(type, { bubbles: true, button: 2 })); };
+  fire('mousedown', uci.slice(0, 2));
+  fire('mouseup', uci.slice(2, 4));
+}
+function show(n) {
+  if (!fens.length) return;
+  ply = Math.max(0, Math.min(fens.length - 1, n));
+  board.position(fens[ply], false);
+  var m = moves[ply - 1], cat = m && EloAnalysis.CATEGORIES[m.type];
+  var text = m ? sans[ply - 1] + ': ' + cat.label : 'Позиция ' + ply;
+  $id('info').textContent = (cat ? cat.icon + ' ' : '') + text;
+  arrow(m && m.bestMove);
+  if ($id('say').checked && window.speechSynthesis) {
+    speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ru-RU';
+    speechSynthesis.speak(u);
+  }
+}
+function analyze() {
+  var text = $id('src').value.trim(), game = new Chess(), token = ++run;
+  engine.cancelAll();
+  moves = {};
+  if (game.load(text)) {
+    fens = [text]; sans = []; show(0);
+    ready.then(function () { return engine.evaluatePosition(text, 14, 1500); }).then(function (r) {
+      if (token !== run || !r) return;
+      $id('info').textContent = 'Оценка за белых: ' + (r.cp / 100).toFixed(1);
+      arrow(r.bestMove);
+    });
+    return;
+  }
+  if (!game.load_pgn(text, { sloppy: true }) || !game.history().length) { $id('info').textContent = 'Не удалось прочитать. Нужен PGN с ходами или полный FEN.'; return; }
+  var history = game.history({ verbose: true }), start = new Chess(game.header().FEN || undefined), log = [];
+  fens = [start.fen()]; sans = [];
+  history.forEach(function (h, i) {
+    var before = start.fen(), legal = start.moves().length, m = start.move(h.san);
+    log.push({ fenBefore: before, fenAfter: start.fen(), color: m.color, san: m.san, uci: EloAnalysis.uciOf(m), plyBefore: i, legalMoves: legal });
+    fens.push(start.fen()); sans.push(m.san);
+  });
+  show(0);
+  ready.then(function () {
+    return EloAnalysis.analyzeGame({ movesLog: log, engine: engine, depth: 12, capMs: 500, fens: fens, sans: sans,
+      shouldCancel: function () { return token !== run; },
+      onProgress: function (a, b) { $id('info').textContent = 'Анализ: ' + a + ' из ' + b; } });
+  }).then(function (result) {
+    if (!result || token !== run) return;
+    result.moves.forEach(function (m) { moves[m.ply] = m; });
+    show(1);
+  }).catch(function (e) { $id('info').textContent = 'Ошибка анализа: ' + e.message; });
+}
+$id('run').onclick = analyze;
+$id('prev').onclick = function () { show(ply - 1); };
+$id('next').onclick = function () { show(ply + 1); };
+$id('share').onclick = function () {
+  var url = location.href.split('#')[0] + '#pgn=' + encodeURIComponent($id('src').value.trim());
+  navigator.clipboard.writeText(url).then(function () { $id('info').textContent = 'Ссылка скопирована'; })
+    .catch(function () { $id('info').textContent = url; });
+};
+function fromHash() {
+  if (location.hash.indexOf('#pgn=') !== 0) return;
+  try { $id('src').value = decodeURIComponent(location.hash.slice(5)); } catch (e) { return; }
+  analyze();
+}
+addEventListener('hashchange', fromHash);
+fromHash();
+</script>
+</body>
+</html>

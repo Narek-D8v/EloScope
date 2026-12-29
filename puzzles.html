@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EloScope — Задачи из ваших ошибок</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./pages.css">
+<link rel="manifest" href="./manifest.webmanifest">
+<script src="./js/prefs.js"></script>
+</head>
+<body>
+<header class="topbar"><div class="brand">◈ EloScope</div><nav class="site-nav"><a href="./index.html">Игра на рейтинг</a><a href="./coach.html">Тренер</a><a href="./stats.html">Статистика</a><a href="./analyze.html">Анализ</a><a href="./archive.html">Архив</a><a href="./puzzles.html" aria-current="page">Задачи</a><a href="./settings.html">Настройки</a></nav></header>
+<main class="page">
+<h1>Задачи из ваших ошибок</h1>
+<p id="empty">Задачи появятся после партии, в которой вы ошиблись. <a href="./index.html">Сыграть</a></p>
+<section class="card" id="box" hidden>
+  <button class="btn btn-primary" id="rush">Штурм на 3 минуты</button> <strong id="timer" role="timer"></strong>
+  <p id="task"></p>
+  <div id="board"></div>
+  <p id="info" role="status"></p>
+  <button class="btn btn-ghost" id="link">Копировать ссылку</button>
+  <button class="btn btn-ghost" id="answer">Показать ответ</button>
+  <button class="btn btn-primary" id="next">Следующая</button>
+</section>
+</main>
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="./js/archive.js"></script>
+<script src="./js/draw.js"></script>
+<script>
+var $id = function (i) { return document.getElementById(i); };
+var solved = {};
+try { solved = JSON.parse(localStorage.getItem('eloscope_solved')) || {}; } catch (e) {}
+var all = [];
+EloArchive.list().forEach(function (g) {
+  g.moves.forEach(function (m) {
+    if (m.color !== g.color || !m.bestMove || m.isBest || (m.type !== 'mistake' && m.type !== 'blunder')) return;
+    var c = new Chess();
+    g.sans.slice(0, m.ply).forEach(function (s) { c.move(s); });
+    all.push({ id: g.date + ':' + m.ply, fen: c.fen(), best: m.bestMove, played: m.san });
+  });
+});
+try {
+  var shared = decodeURIComponent(location.hash.slice(3)).split('|');
+  if (location.hash.indexOf('#p=') === 0 && new Chess().load(shared[0])) all.unshift({ id: 'link:' + shared[0], fen: shared[0], best: shared[1], played: shared[2] });
+} catch (e) {}
+all.sort(function (a, b) { return !!solved[a.id] - !!solved[b.id]; });
+var i = -1, chess, board, done, rush = null;
+function stopRush(text) {
+  clearInterval(rush.timer);
+  var best = Math.max(rush.score, Number(localStorage.getItem('eloscope_rush')) || 0);
+  localStorage.setItem('eloscope_rush', best);
+  $id('timer').textContent = text + ' Решено: ' + rush.score + ', рекорд: ' + best;
+  rush = null;
+}
+function startRush() {
+  if (rush) clearInterval(rush.timer);
+  all.sort(function () { return Math.random() - 0.5; });
+  var end = Date.now() + 180000;
+  rush = { score: 0, lives: 3, seen: 0 };
+  rush.tick = function () {
+    var s = Math.ceil((end - Date.now()) / 1000);
+    if (s <= 0) return stopRush('Время вышло.');
+    $id('timer').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ', попыток: ' + rush.lives + ', счёт: ' + rush.score;
+  };
+  rush.timer = setInterval(rush.tick, 250);
+  i = -1;
+  load();
+}
+function uciParts(u) { return { from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }; }
+function finish(text) {
+  done = true;
+  chess.move(uciParts(all[i].best));
+  setTimeout(function () { board.position(chess.fen()); });
+  $id('info').textContent = text;
+}
+function load() {
+  i = (i + 1) % all.length;
+  done = false;
+  chess = new Chess(all[i].fen);
+  board.orientation(chess.turn() === 'w' ? 'white' : 'black');
+  board.position(all[i].fen, false);
+  var count = all.filter(function (p) { return solved[p.id]; }).length;
+  $id('task').textContent = 'Решено ' + count + ' из ' + all.length + '. Ходят ' + (chess.turn() === 'w' ? 'белые' : 'чёрные') + '. В партии было ' + all[i].played + ', найдите ход сильнее.';
+  $id('info').textContent = '';
+}
+if (all.length) {
+  $id('empty').hidden = true;
+  $id('box').hidden = false;
+  board = Chessboard('board', {
+    draggable: true,
+    pieceTheme: EloPrefs.piece,
+    onDrop: function (from, to) {
+      if (done || from === to) return 'snapback';
+      var best = uciParts(all[i].best);
+      if (from !== best.from || to !== best.to) {
+        $id('info').textContent = 'Не то, попробуйте ещё раз';
+        if (rush && --rush.lives === 0) stopRush('Попытки кончились.');
+        return 'snapback';
+      }
+      solved[all[i].id] = 1;
+      try { localStorage.setItem('eloscope_solved', JSON.stringify(solved)); } catch (e) {}
+      finish('Верно!');
+      if (rush) {
+        rush.score++;
+        if (++rush.seen >= all.length) stopRush('Все задачи пройдены.');
+        else setTimeout(load, 700);
+      }
+    }
+  });
+  load();
+  $id('link').onclick = function () {
+    var p = all[i], url = location.href.split('#')[0] + '#p=' + encodeURIComponent([p.fen, p.best, p.played].join('|'));
+    navigator.clipboard.writeText(url).then(function () { $id('info').textContent = 'Ссылка скопирована'; }).catch(function () { $id('info').textContent = url; });
+  };
+  $id('rush').onclick = startRush;
+  $id('next').onclick = function () { if (!rush) load(); };
+  $id('answer').onclick = function () { if (!done && !rush) finish('Ответ: ' + all[i].best.slice(0, 2) + '–' + all[i].best.slice(2, 4)); };
+}
+</script>
+</body>
+</html>

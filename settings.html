@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EloScope — Настройки</title>
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./pages.css">
+<script src="./js/prefs.js"></script>
+<link rel="manifest" href="./manifest.webmanifest">
+</head>
+<body>
+<header class="topbar"><div class="brand">◈ EloScope</div><nav class="site-nav"><a href="./index.html">Игра на рейтинг</a><a href="./coach.html">Тренер</a><a href="./stats.html">Статистика</a><a href="./analyze.html">Анализ</a><a href="./archive.html">Архив</a><a href="./puzzles.html">Задачи</a><a href="./settings.html" aria-current=page>Настройки</a></nav></header>
+<main class="page"><h1>Настройки</h1><div class="card">
+<label>Показывать лучший ход<input type="checkbox" id="arrow"></label>
+<label>Звук ходов<input type="checkbox" id="sound"></label>
+<label>Фигуры<select id="pieces"><option value="staunty">Объёмные</option><option value="wikipedia">Классические</option></select></label>
+<label>Сразу превращать в ферзя<input type="checkbox" id="autoq"></label>
+<label>Доска<select id="board"><option value="wood">Орех</option><option value="maple">Клён</option><option value="marble">Мрамор</option><option value="green">Турнирная зелёная</option><option value="blue">Синий мрамор</option></select></label>
+</div>
+<div class="card"><button class="btn btn-ghost" id="update">Обновить приложение (версия 8)</button>
+<button class="btn btn-ghost" id="export">Скачать копию прогресса</button>
+<label>Восстановить из файла<input type="file" id="import" accept=".json"></label><p id="msg" role="status"></p></div></main>
+<script>
+['autoq','pieces','arrow','sound','board'].forEach(function (k) {
+  var el = document.getElementById(k), prop = el.type === 'checkbox' ? 'checked' : 'value';
+  el[prop] = EloPrefs[k];
+  el.onchange = function () { EloPrefs[k] = el[prop]; EloPrefs.save(); };
+});
+document.getElementById('update').onclick = function () {
+  if (!navigator.onLine) { document.getElementById('msg').textContent = 'Нет сети, обновить нельзя.'; return; }
+  (window.caches ? caches.keys().then(function (k) { return Promise.all(k.map(function (n) { return caches.delete(n); })); }) : Promise.resolve())
+    .then(function () { location.reload(); });
+};
+var KEYS = ['bullet','blitz','rapid','classical','prefs','archive','solved'].map(function (k) { return 'eloscope_' + k; });
+document.getElementById('export').onclick = function () {
+  var data = {};
+  KEYS.forEach(function (k) { if (localStorage.getItem(k)) data[k] = localStorage.getItem(k); });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  a.download = 'eloscope-backup.json';
+  a.click();
+};
+document.getElementById('import').onchange = function () {
+  var msg = document.getElementById('msg');
+  this.files[0].text().then(function (t) {
+    var data = JSON.parse(t);
+    KEYS.forEach(function (k) { if (typeof data[k] === 'string') localStorage.setItem(k, data[k]); });
+    location.reload();
+  }).catch(function () { msg.textContent = 'Это не файл копии EloScope.'; });
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="EloScope — игра против Stockfish с оценкой рейтинга по ACPL и точностям ходов. Работает прямо в браузере на GitHub Pages.">
+  <title>Тренер — EloScope — оценка уровня в шахматах</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./pages.css">
+  <script src="./js/prefs.js"></script>
+<link rel="manifest" href="./manifest.webmanifest">
+</head>
+<body data-page="coach">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">◈</span>
+      <span>EloScope</span>
+    </div>
+
+    <nav class="site-nav"><a href="./index.html">Игра на рейтинг</a><a href="./coach.html" aria-current="page">Тренер</a><a href="./stats.html">Статистика</a><a href="./analyze.html">Анализ</a><a href="./archive.html">Архив</a><a href="./puzzles.html">Задачи</a><a href="./settings.html">Настройки</a></nav>
+
+    <nav class="mode-tabs" id="mode-tabs" aria-label="Режимы игры">
+      <button type="button" class="mode-tab" data-mode="bullet"><span>Пуля</span><span class="mode-time">1+0</span></button>
+      <button type="button" class="mode-tab" data-mode="blitz"><span>Блиц</span><span class="mode-time">3+2</span></button>
+      <button type="button" class="mode-tab" data-mode="rapid"><span>Рапид</span><span class="mode-time">10+5</span></button>
+      <button type="button" class="mode-tab" data-mode="classical"><span>Классика</span><span class="mode-time">30+10</span></button>
+    </nav>
+
+    <div class="rating-badge" id="rating-badge" title="Рейтинг выбранного режима">
+      <span class="rating-label">Эло</span>
+      <strong id="rating-value">1500</strong>
+      <span class="rating-meta" id="rating-meta">0 партий</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="board-panel" aria-label="Шахматная доска">
+      <div class="clock-row">
+        <div class="clock" id="clock-opponent">
+          <span class="clock-name" id="opponent-name">Stockfish</span>
+          <span class="clock-time" id="clock-opponent-time">3:00</span>
+        </div>
+      </div>
+
+      <div class="board-stage">
+        <div class="eval-bar" id="eval-bar" hidden title="Оценка позиции движком">
+          <div class="eval-track"><div class="eval-fill" id="eval-fill"></div></div>
+          <span class="eval-value" id="eval-value">0.0</span>
+        </div>
+        <div class="board-wrap">
+          <div id="board"></div>
+          <svg class="board-arrow" id="board-arrow" hidden>
+            <defs>
+              <marker id="arrow-head" markerWidth="6" markerHeight="6" refX="4" refY="3" orient="auto">
+                <path d="M0,0 L6,3 L0,6 Z" fill="#22c55e"></path>
+              </marker>
+            </defs>
+            <line id="board-arrow-line" stroke="#22c55e" stroke-width="6" stroke-linecap="round" marker-end="url(#arrow-head)"></line>
+          </svg>
+          <div class="promotion-picker" id="promotion-picker" hidden>
+          <span class="promotion-label">Превращение пешки</span>
+          <div class="promotion-choices" id="promotion-choices">
+            <button type="button" data-piece="q">♕</button>
+            <button type="button" data-piece="r">♖</button>
+            <button type="button" data-piece="b">♗</button>
+            <button type="button" data-piece="n">♘</button>
+          </div>
+            <button type="button" class="promotion-cancel" id="promotion-cancel">Отмена</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="clock-row">
+        <div class="clock" id="clock-player">
+          <span class="clock-name" id="player-name">Вы</span>
+          <span class="clock-time" id="clock-player-time">3:00</span>
+        </div>
+      </div>
+
+      <div class="status-bar">
+        <span class="status-dot" id="status-dot"></span>
+        <span id="status-text">Загрузка движка...</span>
+      </div>
+
+      <div class="progress-wrap" id="analysis-progress" hidden>
+        <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+      </div>
+
+      <div class="review-bar" id="review-bar" hidden>
+        <button type="button" id="btn-review-prev" class="btn btn-ghost btn-sm" title="Предыдущий ход (←)">◀</button>
+        <span class="review-info" id="review-info">Обзор партии</span>
+        <button type="button" id="btn-review-next" class="btn btn-ghost btn-sm" title="Следующий ход (→)">▶</button>
+        <button type="button" id="btn-review-exit" class="btn btn-ghost btn-sm">Закрыть обзор</button>
+      </div>
+    </section>
+
+    <aside class="side-panel">
+      <div class="card coach" id="coach" aria-live="polite">Тренер оценит каждый ход по ходу партии.</div>
+
+      <div class="card controls">
+        <div class="control-row">
+          <button type="button" id="btn-new" class="btn btn-primary">Новая партия</button>
+          <button type="button" id="btn-resign" class="btn btn-ghost" disabled>Сдаться</button>
+        </div>
+
+        <div class="control-row">
+          <button type="button" id="btn-hint" class="btn btn-ghost" title="Партия не пойдёт в рейтинг (H)">Подсказка</button>
+          <button type="button" id="btn-flip" class="btn btn-ghost" title="F">Перевернуть доску</button>
+        </div>
+
+        <label class="toggle"><input type="checkbox" id="voice"> Тренер говорит вслух</label>
+        <button type="button" id="btn-undo" class="btn btn-ghost">Вернуть ход</button>
+        <label class="toggle"><input type="checkbox" id="autoq"> Сразу превращать в ферзя</label>
+
+        <label class="toggle">Дебют <select id="drill"><option value="">обычная партия</option></select></label>
+
+        <div class="color-picker">
+          <span class="field-label">Ваш цвет</span>
+          <div class="segmented" id="color-options">
+            <button type="button" data-color="w" class="active"><i class="color-dot white"></i>Белые</button>
+            <button type="button" data-color="random"><i class="color-dot random"></i>Случайно</button>
+            <button type="button" data-color="b"><i class="color-dot black"></i>Чёрные</button>
+          </div>
+        </div>
+
+        <div class="mode-info" id="mode-info">3+2 · глубина анализа 10</div>
+      </div>
+
+      <div class="card moves-card">
+        <div class="card-header">
+          <span>Ходы</span>
+          <button type="button" id="btn-copy-pgn" class="btn-link">Копировать PGN</button>
+        </div>
+        <div class="moves-list" id="moves-list"><span class="muted">Партия ещё не началась</span></div>
+      </div>
+
+      <div class="card result-card" id="result-card" hidden>
+        <div class="result-head">
+          <div>
+            <div class="result-title" id="result-title">Победа</div>
+            <div class="result-detail" id="result-detail"></div>
+          </div>
+          <span class="result-delta" id="result-delta">—</span>
+        </div>
+        <div class="result-grid">
+          <div class="metric"><span>Новый Эло</span><strong id="result-rating">—</strong></div>
+          <div class="metric"><span>ACPL</span><strong id="result-acpl">—</strong></div>
+          <div class="metric"><span>Неточности</span><strong id="result-inacc">—</strong></div>
+          <div class="metric"><span>Ошибки</span><strong id="result-mistakes">—</strong></div>
+          <div class="metric"><span>Зевки</span><strong id="result-blunders">—</strong></div>
+        </div>
+        <div class="summary-chips" id="result-summary"></div>
+        <button type="button" id="btn-rematch" class="btn btn-primary btn-full">Реванш</button>
+      </div>
+
+      <div class="card chart-card">
+        <div class="card-header">
+          <span>График рейтинга</span>
+          <span class="chart-rd" id="chart-rd">RD 350</span>
+        </div>
+        <canvas id="rating-chart" class="rating-chart" height="130"></canvas>
+        <div class="mode-compare" id="mode-compare"></div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="footer">
+    Соперник — бот на Stockfish 19 Lite · работает без бэкенда · рейтинг хранится в вашем браузере
+  </footer>
+
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <script src="./js/clock.js"></script>
+  <script src="./js/engine.js"></script>
+  <script src="./js/rating.js"></script>
+  <script src="./js/analysis.js"></script>
+  <script src="./js/archive.js"></script>
+  <script src="./js/extras.js"></script>
+  <script src="./js/human.js"></script>
+  <script src="./js/voice.js"></script>
+  <script src="./js/draw.js"></script>
+  <script src="./js/coach.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
