@@ -3,15 +3,18 @@
   'use strict';
 
   var CATEGORIES = {
-    brilliant:  { label: 'Бриллиант', short: 'Бриллиант', icon: '!!', color: '#22d3ee' },
-    best:       { label: 'Лучший',    short: 'Лучший',    icon: '★',  color: '#22c55e' },
-    great:      { label: 'Сильный ход', short: 'Сильный', icon: '!',  color: '#2dd4bf' },
-    excellent:  { label: 'Отличный',  short: 'Отличный',  icon: '✓',  color: '#4ade80' },
-    good:       { label: 'Хороший',   short: 'Хороший',   icon: '•',  color: '#86efac' },
-    book:       { label: 'Дебют',     short: 'Книга',     icon: '📖', color: '#94a3b8' },
-    inaccuracy: { label: 'Неточность', short: 'Неточн.',  icon: '?!', color: '#eab308' },
-    mistake:    { label: 'Ошибка',    short: 'Ошибка',    icon: '?',  color: '#f97316' },
-    blunder:    { label: 'Зевок',     short: 'Зевок',     icon: '??', color: '#ef4444' }
+    brilliant: { label: 'Блестящий', short: 'Блестящий', icon: '!!', color: '#1baca6' },
+    great: { label: 'Замечательный', short: 'Замечательный', icon: '!', color: '#5c8bb0' },
+    best: { label: 'Лучший', short: 'Лучший', icon: '★', color: '#96bc4b' },
+    excellent: { label: 'Прекрасный', short: 'Прекрасный', icon: '👍', color: '#96bc4b' },
+    good: { label: 'Хороший', short: 'Хороший', icon: '✓', color: '#95b776' },
+    book: { label: 'Книжный', short: 'Книжный', icon: '📖', color: '#a88865' },
+    forced: { label: 'Вынужденный', short: 'Вынужденный', icon: '➔', color: '#95b776' },
+    tricky: { label: 'Хитрый', short: 'Хитрый', icon: '😏', color: '#8f44ad' },
+    inaccuracy: { label: 'Неточность', short: 'Неточность', icon: '?!', color: '#f7c045' },
+    mistake: { label: 'Ошибка', short: 'Ошибка', icon: '?', color: '#e6912c' },
+    miss: { label: 'Упущенный шанс', short: 'Упущенный шанс', icon: '×', color: '#ff7769' },
+    blunder: { label: 'Зевок', short: 'Зевок', icon: '??', color: '#ca3431' }
   };
 
   /* Компактная дебютная книга: самые частые линии в SAN */
@@ -95,8 +98,10 @@
     var winDrop = info.winDrop || 0;
 
     if (info.isBook) return 'book';
-    if (info.isMateMissed && winDrop >= 10) return 'blunder';
+    if (info.forced) return 'forced';
+    if (winDrop >= 10 && (info.isMateMissed || info.winBefore >= 70)) return info.winAfter >= 35 ? 'miss' : 'blunder';
     if (info.sacrifice && winDrop < 2) return 'brilliant';
+    if (info.trap && !info.isBest && winDrop < 5) return 'tricky';
     if (info.isBest && info.onlyMove) return 'great';
     if (info.isBest || winDrop < 0.5) return 'best';
     if (winDrop < 2) return 'excellent';
@@ -198,7 +203,12 @@
       var isBook = isBookMove(sans.slice(0, ply), entry.san);
       var complexity = Math.min(1, (entry.legalMoves || 0) / 40);
 
+      var reply = new global.Chess(entry.fenAfter).moves().length;
       var type = classifyMove({
+        forced: entry.legalMoves === 1,
+        winBefore: cpToWinPercent(sign * before.cp),
+        winAfter: cpToWinPercent(sign * after.cp),
+        trap: reply > 1 && isOnly(after, -sign, reply),
         lossCp: loss,
         winDrop: winDrop,
         isMateMissed: isMateMissed,
@@ -213,6 +223,7 @@
         ply: ply,
         san: entry.san,
         type: type,
+        fenAfter: entry.fenAfter,
         color: entry.color,
         lossCp: Math.round(loss),
         winDrop: Math.round(winDrop * 10) / 10,
@@ -235,10 +246,10 @@
         if (type === 'brilliant') stats.brilliant += 1;
         else if (type === 'best') stats.best += 1;
         else if (type === 'great') stats.great += 1;
-        else if (type === 'good' || type === 'excellent') stats.good += 1;
+        else if (type === 'good' || type === 'excellent' || type === 'forced' || type === 'tricky') stats.good += 1;
         else if (type === 'book') stats.book += 1;
         else if (type === 'inaccuracy') stats.inaccuracies += 1;
-        else if (type === 'mistake') stats.mistakes += 1;
+        else if (type === 'mistake' || type === 'miss') stats.mistakes += 1;
         else if (type === 'blunder') stats.blunders += 1;
       }
 

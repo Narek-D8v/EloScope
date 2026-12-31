@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EloScope — уроки дебютов</title>
+  <meta name="description" content="Уроки шахматных дебютов с объяснением каждого хода.">
+<link rel="stylesheet" href="./vendor/chessboard-1.0.0.min.css">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./pages.css">
+<link rel="manifest" href="./site.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./img/icons/icon.svg">
+  <link rel="apple-touch-icon" href="./img/icons/apple-touch-icon.png">
+  <link rel="canonical" href="https://narek-d8v.github.io/EloScope/lessons.html">
+</head>
+<body data-page="lessons">
+<header class="topbar"><div class="brand">◈ EloScope</div><nav class="site-nav"></nav><script src="./js/nav.js"></script></header>
+<main class="layout">
+<section class="board-panel"><div class="board-wrap"><div id="board"></div></div></section>
+<aside class="side-panel">
+<div class="card"><label>Дебют <select id="pick"></select></label><p id="about" class="muted"></p></div>
+<div class="card coach"><b id="move"></b><p id="text" aria-live="polite"></p></div>
+<div class="card controls"><div class="control-row"><button class="btn" id="prev" aria-label="Назад">←</button><button class="btn btn-primary" id="play"></button><button class="btn" id="next" aria-label="Вперёд">→</button></div>
+<button type="button" class="btn btn-ghost" id="mate"></button>
+<label class="toggle"><input type="checkbox" id="say"> Читать объяснения вслух</label></div>
+<div class="card"><ol id="list"></ol></div>
+</aside>
+</main>
+<script src="./vendor/jquery-3.7.1.min.js"></script>
+<script src="./vendor/chessboard-1.0.0.min.js"></script>
+<script src="./vendor/chess-0.10.3.min.js"></script>
+<script src="./js/prefs.js"></script>
+<script src="./js/analysis.js"></script>
+<script src="./js/marks.js"></script>
+<script src="./js/engine.js"></script>
+<script src="./js/openings.js"></script>
+<script src="./js/lessons.js"></script>
+</body>
+</html>

@@ -65,8 +65,8 @@ textarea,select{width:100%;background:var(--surface-2);color:var(--text);border:
 #board .white-1e1d7,#board .black-3c85d{background-color:transparent}
 #board .white-1e1d7{color:#4a2f18}
 #board .black-3c85d{color:#fff4e0}
-body[data-page=play] :is(#btn-hint,#btn-undo,#eval-bar,.toggle:has(#voice),.toggle:has(#drill)){display:none}
-body[data-page=coach] :is(.mode-tabs,.rating-badge,.chart-card,#btn-resign){display:none}
+body[data-page=play] :is(#btn-hint,#btn-undo,#eval-bar:not(.review),.coach-only){display:none}
+body[data-page=coach] :is(.mode-tabs,.rating-badge,.chart-card){display:none}
 body[data-page=coach] #coach{min-height:170px;font-size:17px;line-height:1.5;background:var(--surface-2);border-radius:var(--radius)}
 body[data-page=coach] #coach::before{content:"♞";float:left;font-size:40px;line-height:1;margin:0 12px 4px 0;color:var(--accent)}
 
@@ -74,3 +74,128 @@ body[data-page=coach] #coach::before{content:"♞";float:left;font-size:40px;lin
 .clock.low,.clock.low *,.status-dot.busy{animation:none}
 .result-delta.pop{animation:soft .5s ease-out}
 .square-badge{min-width:28px;height:28px;border-radius:14px;font-size:15px;line-height:28px;top:-6px;right:-6px;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+
+input[type=checkbox]{position:relative}
+input[type=checkbox]:checked::after{content:"✓";position:absolute;left:5px;top:2px;font:700 14px/18px sans-serif;color:#0b0e13}
+
+/* подсветка и значки оценок */
+#board .square-55d63[data-mark=brilliant]{box-shadow:inset 0 0 0 999px rgba(27,172,166,.5)}
+#board .square-55d63[data-mark=great]{box-shadow:inset 0 0 0 999px rgba(92,139,176,.5)}
+#board .square-55d63[data-mark=best]{box-shadow:inset 0 0 0 999px rgba(155,199,0,.41)}
+#board .square-55d63[data-mark=excellent]{box-shadow:inset 0 0 0 999px rgba(155,199,0,.41)}
+#board .square-55d63[data-mark=good]{box-shadow:inset 0 0 0 999px rgba(155,199,0,.41)}
+#board .square-55d63[data-mark=book]{box-shadow:inset 0 0 0 999px rgba(168,136,101,.4)}
+#board .square-55d63[data-mark=forced]{box-shadow:inset 0 0 0 999px rgba(155,199,0,.41)}
+#board .square-55d63[data-mark=tricky]{box-shadow:inset 0 0 0 999px rgba(143,68,173,.45)}
+#board .square-55d63[data-mark=inaccuracy]{box-shadow:inset 0 0 0 999px rgba(247,192,69,.5)}
+#board .square-55d63[data-mark=mistake]{box-shadow:inset 0 0 0 999px rgba(230,145,44,.5)}
+#board .square-55d63[data-mark=miss]{box-shadow:inset 0 0 0 999px rgba(255,119,105,.5)}
+#board .square-55d63[data-mark=blunder]{box-shadow:inset 0 0 0 999px rgba(202,52,49,.55)}
+#board .square-badge{color:#fff;font-weight:800;animation:badge-pop .28s cubic-bezier(.3,1.6,.5,1) both}
+#board .square-badge.is-brilliant{box-shadow:0 0 12px 3px rgba(27,172,166,.85)}
+@keyframes badge-pop{from{transform:scale(0)}to{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){#board .square-badge{animation:none}}
+
+/* значки, стрелка, список ходов, карточка, график */
+#board{position:relative}
+#board .square-badge{top:-6px;right:-6px;width:36%;min-width:18px;max-width:28px;height:auto;aspect-ratio:1;padding:0;border:2px solid #fff;border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,.5);animation:badge-pop .24s ease-out both}
+@keyframes badge-pop{0%{transform:scale(.5)}65%{transform:scale(1.15)}100%{transform:scale(1)}}
+#board .square-badge.is-brilliant,#board .square-badge.is-blunder{animation:badge-pop .24s ease-out both,badge-pulse .9s ease-in-out .24s 3}
+#board .square-badge.is-brilliant{--glow:#1baca6}
+#board .square-badge.is-blunder{--glow:#ca3431}
+@keyframes badge-pulse{50%{box-shadow:0 0 14px 6px var(--glow)}}
+.best-arrow{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;opacity:.8}
+.best-arrow line{stroke:#96bc4b;stroke-width:2.2}
+.best-arrow polygon{fill:#96bc4b}
+.move-dot{display:inline-grid;place-items:center;width:16px;height:16px;margin-right:4px;border-radius:50%;color:#fff;font:800 9px/1 sans-serif;vertical-align:middle}
+.move-cell.selected{background:#3d3b38;box-shadow:inset 0 -2px 0 var(--accent)}
+.coach-actions{display:flex;gap:8px;margin-top:8px}
+.eval-fill{transition:height .3s ease}
+#graph{background:#3a3a3a}
+#graph polygon{fill:#f1f1f1}
+#graph .dot{stroke-width:8px;stroke-linecap:round;vector-effect:non-scaling-stroke;fill:none}
+@media (prefers-reduced-motion:reduce){#board .square-badge{animation:none!important}}
+
+/* доска: строгая сетка 8×8, ничто не растягивает клетки */
+#board .board-b72b1{display:grid;grid-template-rows:repeat(8,minmax(0,1fr));width:100%!important;aspect-ratio:1;box-sizing:border-box}
+#board .row-5277c{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));min-height:0}
+#board .row-5277c>.clearfix-7da63,#board .board-b72b1>.clearfix-7da63{display:none}
+#board .square-55d63{position:relative;width:auto!important;height:auto!important;min-width:0;min-height:0;float:none}
+#board .square-55d63>img.piece-417db{position:absolute;inset:0;width:100%!important;height:100%!important}
+/* значок целиком внутри клетки */
+#board .square-badge{top:3%;right:3%;width:34%;min-width:14px;max-width:24px;font-size:clamp(8px,1.6vw,12px);border-width:1.5px}
+/* карточка тренера: аватар слева, всё остальное в одну колонку */
+body[data-page=coach] #coach:not([hidden]){display:grid;grid-template-columns:40px minmax(0,1fr);column-gap:12px;align-content:start;font-size:15px}
+body[data-page=coach] #coach::before{float:none;margin:0;grid-row:1/span 6}
+body[data-page=coach] #coach>*{grid-column:2}
+.coach-actions{margin:10px 0 2px}
+#board .square-55d63>.square-badge{box-sizing:border-box;width:clamp(16px,4.6vw,22px)!important;height:clamp(16px,4.6vw,22px)!important;min-width:0;max-width:none;line-height:1;white-space:nowrap}
+.controls .control-row>.btn{flex:1 1 0;min-width:0}
+#board .square-55d63>.square-badge{position:absolute!important;left:auto!important;bottom:auto!important;margin:0}
+
+/* спокойный плоский вид: без градиентов, теней и лишних украшений */
+body{background:#161512!important;color:#e8e6e3}
+body::before,body::after{background-image:none!important}
+:root{--bg:#161512;--surface:#211f1c;--surface-2:#211f1c;--surface-3:#33302b;--border:#35322e;--muted:#a8a29a;--muted-2:#8a847c;--accent:#96bc4b;--accent-2:#96bc4b;--accent-dim:rgba(150,188,75,.14);--radius:8px;--shadow:none}
+.topbar{background:#1d1b19!important;backdrop-filter:none}
+.site-nav{display:flex;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+.card,.clock,.status-bar,.board-panel{background:var(--surface)!important;box-shadow:none!important;border-radius:8px}
+.board-panel{background:none!important;border:0;padding:0}
+.clock-row,.clock{min-height:0;padding:8px 12px}
+.status-bar{padding:6px 12px;border:0}
+.btn{background:var(--surface-3);border:0;border-radius:6px;box-shadow:none!important;padding:10px 12px;min-height:40px}
+.btn-primary{background:#81a53c!important;color:#fff!important}
+.controls{display:flex;flex-direction:column;gap:10px}
+.controls .control-row{margin:0;gap:8px}
+.controls .btn-full{margin:0}
+body[data-page=coach] #coach{min-height:0;font-size:15px}
+body[data-page=coach] #coach:not([hidden]){display:block}
+body[data-page=coach] #coach::before{content:none}
+@media (min-width:900px){
+.board-panel{width:100%;max-width:max(420px,calc(100vh - 150px));justify-self:center;margin-inline:auto}
+.board-panel>.clock-row,.board-panel>.clock,.board-panel>.status-bar,.board-panel>.board-stage,.board-panel>.board-wrap{width:100%!important;max-width:100%!important;margin-inline:0}
+}
+/* компактная панель и часы */
+.controls .control-row{display:flex}
+#btn-resign:disabled,body:not(.playing) #btn-undo,body:not(.playing) #btn-hint{display:none}
+.setup summary{cursor:pointer;padding:8px 0;color:var(--muted)}
+.setup[open]{display:flex;flex-direction:column;gap:12px}
+body.playing #btn-new{background:var(--surface-3)!important}
+.board-panel .clock-row{padding:0;background:none!important;border:0}
+.board-panel .clock{min-height:0;padding:6px 10px}
+@media (min-width:900px){.board-panel{max-width:max(400px,calc(100vh - 230px))}}
+@media (max-width:899px){
+.topbar{padding-block:6px;gap:4px}
+.layout{gap:8px}
+.board-panel{gap:6px}
+.btn{min-height:44px}
+}
+.board-panel .clock-row{position:relative;display:block}
+.board-panel .clock{width:100%}
+#chat{position:absolute;right:56px;top:50%;transform:translateY(-50%);max-width:55%;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;pointer-events:none;animation:none}
+.eval-value{font-size:10px;white-space:nowrap}
+
+.review-panel h2{margin:0;font-size:22px}
+.review-panel svg{width:100%;height:110px;background:#3a3733;border-radius:6px;cursor:pointer}
+.review-panel polygon{fill:#f1efea}
+.review-panel path{stroke-width:10px;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.review-panel .cursor{stroke:#96bc4b;stroke-width:2px;vector-effect:non-scaling-stroke}
+.rv-chips{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+.rv-chips button{display:flex;align-items:center;gap:6px;background:var(--surface-3);border:0;border-radius:6px;color:inherit;padding:8px;cursor:pointer;font:inherit;font-size:13px}
+.rv-chips i{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font:800 11px sans-serif;color:#fff;flex:none}
+.rv-chips b{margin-left:auto}
+.rv-play{width:100%}
+#list{display:flex;flex-wrap:wrap;gap:4px;padding:0;margin:0;list-style:none}
+#list button{background:var(--surface-3);border:0;border-radius:4px;color:inherit;padding:6px 8px;cursor:pointer}
+#list .selected button{background:var(--accent);color:#161512}
+body[data-page=lessons] .controls .btn{flex:1}
+
+/* реплика соперника отдельной строкой, не поверх имени */
+#chat{position:static;transform:none;max-width:none;white-space:normal;padding:4px 10px}
+#chat:empty{display:none}
+.trainers{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.trainers button{background:var(--surface-3);border:2px solid transparent;border-radius:8px;padding:2px;cursor:pointer}
+.trainers button[aria-pressed=true]{border-color:var(--accent)}
+.trainers img{width:100%;display:block}
+.trainer-name{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-weight:700}
+.trainer-name img{width:52px;height:52px;background:var(--light-square);border-radius:50%}

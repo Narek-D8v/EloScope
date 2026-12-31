@@ -274,6 +274,7 @@
       return;
     }
     el['eval-bar'].hidden = false;
+    el['eval-bar'].classList.toggle('review', !!state.review);
     el['eval-bar'].classList.toggle('live', !!live);
     el['eval-bar'].title = live
       ? 'Приблизительная оценка во время партии (глубина 5, не влияет на Эло)'
@@ -336,6 +337,16 @@
     line.setAttribute('y2', String(b.top + b.height / 2 - box.top));
   }
 
+  function addDot(cell, review) {
+    if (['best', 'excellent', 'good', 'forced'].indexOf(review.type) >= 0) return;
+    var cat = global.EloAnalysis.CATEGORIES[review.type], dot = document.createElement('span');
+    dot.className = 'move-dot';
+    dot.style.background = cat.color;
+    dot.textContent = cat.icon;
+    dot.title = cat.label + (review.lossCp ? ' · потеря ' + review.lossCp + ' cp' : '');
+    cell.insertBefore(dot, cell.firstChild);
+  }
+
   function makeMoveCell(san, ply, extraClass) {
     var cell = document.createElement('span');
     var base = ' move-cell';
@@ -346,22 +357,12 @@
         (state.review.ply - 1 === ply ? ' selected' : '');
       cell.dataset.ply = String(ply);
       if (review) {
-        var tag = document.createElement('span');
-        tag.className = 'move-tag';
-        tag.textContent = global.EloAnalysis.CATEGORIES[review.type].icon;
-        tag.title = global.EloAnalysis.CATEGORIES[review.type].label +
-          (review.lossCp ? ' · потеря ' + review.lossCp + ' cp' : '');
-        cell.appendChild(tag);
+        addDot(cell, review);
       }
     } else if (extraClass) {
       cell.className = extraClass;
     }
-    if (!state.review && review) {
-      var live = document.createElement('span');
-      live.className = 'move-tag';
-      live.textContent = global.EloAnalysis.CATEGORIES[review.type].icon;
-      cell.appendChild(live);
-    }
+    if (!state.review && review) addDot(cell, review);
     if (!state.review) { cell.className += base; cell.dataset.ply = String(ply); }
     var text = document.createElement('span');
     text.className = 'san-text';
@@ -400,7 +401,7 @@
     }
     if (state.review) {
       var selected = list.querySelector('.move-cell.selected');
-      if (selected) selected.scrollIntoView({ block: 'nearest' });
+      if (selected) list.scrollTop += selected.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 2; /* крутим только список, не страницу */
     } else {
       list.scrollTop = list.scrollHeight;
     }
@@ -432,7 +433,7 @@
     var max = state.fens.length - 1;
     state.review.ply = Math.max(0, Math.min(max, ply));
     var shown = state.review.ply;
-    state.board.position(state.fens[shown], false);
+    state.board.position(state.fens[shown], true);
     highlightLastMove(shown > 0 ? state.ucis[shown - 1] : null);
     var cp = state.review.evalByPly[shown];
     if (typeof cp !== 'number') {
@@ -441,14 +442,11 @@
       }
     }
     renderEvalBar(cp);
-    global.EloCoach.show(shown > 0 ? state.review.byPly[shown - 1] : null, state.ucis[shown - 1]);
+    global.EloCoach.show(shown > 0 ? state.review.byPly[shown - 1] : null, state.ucis[shown - 1], true);
 
     var prev = shown > 0 ? state.review.byPly[shown - 1] : null;
-    if (prev && prev.bestMove) {
-      showArrow(prev.bestMove);
-    } else {
-      hideArrow();
-    }
+    hideArrow(); /* стрелку рисует EloMarks */
+    if (global.EloReview) global.EloReview.sync(shown);
 
     var label = shown === 0 ? 'Начальная позиция'
       : Math.ceil(shown / 2) + (shown % 2 ? '.' : '...') + ' ' + state.sans[shown - 1];
@@ -472,9 +470,10 @@
       evalByPly: analysis.evalByPly,
       bestByPly: analysis.bestByPly,
       stats: analysis.stats,
-      ply: state.fens.length - 1
+      ply: 0
     };
     el['review-bar'].hidden = false;
+    if (global.EloReview) global.EloReview.open(state.review, state.sans.length, goToReviewPly);
     goToReviewPly(state.review.ply);
     setStatus('Обзор партии · кликните по ходу для перемотки', 'ready');
   }
@@ -482,6 +481,7 @@
   function exitReview() {
     if (!state.review) return;
     state.review = null;
+    if (global.EloReview) global.EloReview.close();
     el['review-bar'].hidden = true;
     hideArrow();
     renderEvalBar(null);
@@ -507,7 +507,7 @@
   }
 
   function locked() {
-    var busy = state.mode !== 'coach' && state.phase === 'analyzing' || (state.phase === 'playing' && state.movesLog.length > 1);
+    var busy = (state.mode !== 'coach' && state.phase === 'analyzing') || (state.phase === 'playing' && state.movesLog.length > 1);
     if (busy) setStatus(state.phase === 'analyzing' ? 'Дождитесь конца анализа' : 'Сначала доиграйте партию или сдайтесь', 'busy');
     return busy;
   }
@@ -527,7 +527,10 @@
   function resume() {
     var s;
     try { s = JSON.parse(localStorage.getItem(LIVE)); } catch (e) {}
-    if (!s || !s.sans || !s.sans.length || !MODES[s.mode]) return startNewGame();
+    if (!s || !s.sans || !s.sans.length || !MODES[s.mode] || (s.mode === 'coach') !== (document.body.dataset.page === 'coach')) {
+      setStatus('Выберите режим и цвет, затем «Новая партия»', 'ready');
+      return;
+    }
     state.mode = s.mode;
     var chosen = state.colorMode;
     state.colorMode = s.color;
@@ -568,7 +571,7 @@
     if (!mine) scheduleEngineMove();
   }
 
-  function startNewGame() {
+  function startNewGame(idle) {
     if (!state.engine || !state.engine.ready) return;
     if (locked()) return;
 
@@ -616,9 +619,18 @@
     state.clockOpponent.configure(mode.baseMs, mode.incMs);
     updateClocksUi();
 
+    el['btn-new'].disabled = false;
+    if (global.EloReview) global.EloReview.close();
+    if (idle === true) {
+      state.phase = 'idle';
+      el['btn-resign'].disabled = true;
+      lockBoard(true);
+      try { localStorage.removeItem(LIVE); } catch (e) {}
+      setStatus('Нажмите «Новая партия», когда будете готовы', 'ready');
+      return;
+    }
     state.phase = 'playing';
     el['btn-resign'].disabled = false;
-    el['btn-new'].disabled = false;
 
     if (state.color === 'w') {
       lockBoard(false);
@@ -696,6 +708,7 @@
     var from = picked;
     select(null);
     if (!from || !state.game.moves({ square: from, verbose: true }).some(function (m) { return m.to === sq; })) return;
+    state.animate = true; /* ход кликом: фигура едет */
     handleDrop(from, sq, state.color + state.game.get(from).type.toUpperCase());
     state.board.position(state.game.fen(), false);
   }
@@ -729,7 +742,8 @@
     state.premove = null;
     state.lastMove = state.game.history({ verbose: true }).pop() || null;
     hideArrow();
-    state.board.position(state.game.fen(), false);
+    state.board.position(state.game.fen(), true);
+    lockBoard(false);
     highlightLastMove(state.lastMove);
     renderMoves();
     state.clockOpponent.stop();
@@ -749,7 +763,13 @@
     }, 2000);
   }
 
+  function clearArrows() {
+    hideArrow();
+    document.querySelectorAll('.draw, .mark').forEach(function (n) { if (n.classList.contains('mark')) n.classList.remove('mark'); else n.remove(); });
+  }
+
   function tryPlayerMove(from, to, promotion) {
+    clearArrows();
     var fenBefore = state.game.fen();
     var legalMoves = state.game.moves().length;
     var move;
@@ -781,7 +801,8 @@
     state.clockPlayer.addIncrement();
     renderEvalBar(null);
     hidePromotion();
-    state.board.position(state.game.fen(), false);
+    state.board.position(state.game.fen(), !!state.animate);
+    state.animate = false;
     state.lastMove = move;
     highlightLastMove(move);
     renderMoves();
@@ -834,6 +855,7 @@
   }
 
   function applyEngineMove(uci) {
+    clearArrows();
     state.clockOpponent.stop();
     state.clockOpponent.addIncrement();
 
@@ -896,7 +918,8 @@
     global.EloExtras.flag();
     var winner = playerFlagged ? opponentColor() : state.color;
     var army = state.game.fen().split(' ')[0].replace(winner === 'w' ? /[^PNBRQ]/g : /[^pnbrq]/g, '').toLowerCase();
-    if (army === '' || army === 'n' || army === 'b') {
+    var rest = state.game.fen().split(' ')[0].replace(winner === 'w' ? /[^pnbrq]/g : /[^PNBRQ]/g, '');
+    if (global.EloRating.timeoutDraw(army, rest)) {
       endGame({ winner: null, reason: 'Ничья по времени', detail: 'Нечем поставить мат' });
       return;
     }
@@ -1053,7 +1076,7 @@
       if (!tab || tab.dataset.mode === state.mode || locked()) return;
       state.mode = tab.dataset.mode;
       updateModeUi();
-      if (state.engine && state.engine.ready) startNewGame();
+      if (state.engine && state.engine.ready) startNewGame(true);
     });
 
     el['color-options'].addEventListener('click', function (event) {
@@ -1066,7 +1089,7 @@
       if (state.phase === 'playing' || state.phase === 'analyzing') {
         setStatus('Цвет применится в новой партии', 'busy');
       } else if (state.engine && state.engine.ready) {
-        startNewGame();
+        startNewGame(true);
       }
     });
 
@@ -1170,17 +1193,30 @@
       draggable: true,
       dropOffBoard: 'snapback',
       moveSpeed: 320,
-      snapSpeed: 0,
-      snapbackSpeed: 0,
-      trashSpeed: 0,
-      appearSpeed: 0,
+      snapSpeed: 120,
+      snapbackSpeed: 180,
+      trashSpeed: 150,
+      appearSpeed: 180,
       pieceTheme: global.EloPrefs.piece,
-      onDrop: handleDrop
+      onDrop: handleDrop,
+      /* после перетаскивания синхронизируем доску: ладья при рокировке, взятие на проходе, превращение */
+      onSnapEnd: function () {
+        if (state.phase !== 'playing' || !el['promotion-picker'].hidden || state.premove) return;
+        state.board.position(state.game.fen(), false);
+        highlightLastMove(state.lastMove);
+      }
     });
     lockBoard(true);
     el['btn-new'].disabled = true;
 
     bindEvents();
+    if (global.ResizeObserver) {
+      var width = 0;
+      new global.ResizeObserver(function (list) {
+        var w = Math.round(list[0].contentRect.width);
+        if (w && w !== width) { width = w; state.board.resize(); highlightLastMove(state.lastMove); }
+      }).observe(document.getElementById('board'));
+    }
     global.addEventListener('pagehide', saveLive);
     setStatus('Загрузка движка...', 'busy');
 
@@ -1194,8 +1230,25 @@
       },
       onReady: function () {
         el['btn-new'].disabled = false;
-        global.EloCoach.init(renderMoves);
-        resume();
+        global.EloCoach.init(renderMoves, {
+          preview: function (fen) { lockBoard(true); global.EloMarks.clear(); state.board.position(fen, true); },
+          restore: function () {
+            if (state.review) return goToReviewPly(state.review.ply);
+            state.board.position(state.game.fen(), true);
+            lockBoard(state.phase !== 'playing' || state.game.turn() !== state.color);
+          },
+          retry: takeback
+        });
+        var saved = null;
+        try { saved = JSON.parse(localStorage.getItem(LIVE)); } catch (e) {}
+        if (saved && saved.sans && saved.sans.length && MODES[saved.mode] && (saved.mode === 'coach') === (document.body.dataset.page === 'coach')) {
+          var go = document.createElement('button');
+          go.type = 'button'; go.className = 'btn btn-ghost btn-full'; go.textContent = 'Продолжить прошлую партию';
+          go.onclick = function () { go.remove(); resume(); };
+          el['btn-new'].closest('.controls').prepend(go);
+          el['btn-new'].addEventListener('click', function () { go.remove(); });
+        }
+        setStatus('Выберите режим и цвет, затем «Новая партия»', 'ready');
       },
       onError: function (err) {
         setStatus('Не удалось загрузить движок: ' + err.message + ' (проверьте ./engine/*.wasm)', 'busy');

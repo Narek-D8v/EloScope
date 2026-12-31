@@ -4,14 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EloScope — Задачи из ваших ошибок</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css">
+  <meta name="description" content="Шахматные задачи из ваших ошибок.">
+<link rel="stylesheet" href="./vendor/chessboard-1.0.0.min.css">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./pages.css">
-<link rel="manifest" href="./manifest.webmanifest">
+<link rel="manifest" href="./site.webmanifest">
 <script src="./js/prefs.js"></script>
+  <link rel="icon" type="image/svg+xml" href="./img/icons/icon.svg">
+  <link rel="apple-touch-icon" href="./img/icons/apple-touch-icon.png">
+  <link rel="canonical" href="https://narek-d8v.github.io/EloScope/puzzles.html">
 </head>
 <body>
-<header class="topbar"><div class="brand">◈ EloScope</div><nav class="site-nav"><a href="./index.html">Игра на рейтинг</a><a href="./coach.html">Тренер</a><a href="./stats.html">Статистика</a><a href="./analyze.html">Анализ</a><a href="./archive.html">Архив</a><a href="./puzzles.html" aria-current="page">Задачи</a><a href="./settings.html">Настройки</a></nav></header>
+<header class="topbar"><div class="brand">◈ EloScope</div><nav class="site-nav"></nav><script src="./js/nav.js"></script></header>
 <main class="page">
 <h1>Задачи из ваших ошибок</h1>
 <p id="empty">Задачи появятся после партии, в которой вы ошиблись. <a href="./index.html">Сыграть</a></p>
@@ -25,9 +29,9 @@
   <button class="btn btn-primary" id="next">Следующая</button>
 </section>
 </main>
-<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="./vendor/jquery-3.7.1.min.js"></script>
+<script src="./vendor/chessboard-1.0.0.min.js"></script>
+<script src="./vendor/chess-0.10.3.min.js"></script>
 <script src="./js/archive.js"></script>
 <script src="./js/draw.js"></script>
 <script>

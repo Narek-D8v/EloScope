@@ -4,14 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EloScope — Архив партий</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css">
+  <meta name="description" content="Архив ваших шахматных партий с графиком оценки.">
+<link rel="stylesheet" href="./vendor/chessboard-1.0.0.min.css">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./pages.css">
-<link rel="manifest" href="./manifest.webmanifest">
+<link rel="manifest" href="./site.webmanifest">
 <script src="./js/prefs.js"></script>
+  <link rel="icon" type="image/svg+xml" href="./img/icons/icon.svg">
+  <link rel="apple-touch-icon" href="./img/icons/apple-touch-icon.png">
+  <link rel="canonical" href="https://narek-d8v.github.io/EloScope/archive.html">
 </head>
 <body>
-<header class="topbar"><div class="brand">◈ EloScope</div><nav class="site-nav"><a href="./index.html">Игра на рейтинг</a><a href="./coach.html">Тренер</a><a href="./stats.html">Статистика</a><a href="./analyze.html">Анализ</a><a href="./archive.html" aria-current="page">Архив</a><a href="./puzzles.html">Задачи</a><a href="./settings.html">Настройки</a></nav></header>
+<header class="topbar"><div class="brand">◈ EloScope</div><nav class="site-nav"></nav><script src="./js/nav.js"></script></header>
 <main class="page">
 <h1>Архив партий</h1>
 <section class="card" id="viewer" hidden>
@@ -25,10 +29,11 @@
 </section>
 <section class="card" id="list">Здесь появятся сыгранные партии. <a href="./index.html">Сыграть первую</a></section>
 </main>
-<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="./vendor/jquery-3.7.1.min.js"></script>
+<script src="./vendor/chessboard-1.0.0.min.js"></script>
+<script src="./vendor/chess-0.10.3.min.js"></script>
 <script src="./js/analysis.js"></script>
+<script src="./js/marks.js"></script>
 <script src="./js/archive.js"></script>
 <script src="./js/draw.js"></script>
 <script>
@@ -38,9 +43,11 @@ function show(n) {
   ply = Math.max(0, Math.min(current.sans.length, n));
   chess = new Chess();
   current.sans.slice(0, ply).forEach(function (san) { chess.move(san); });
-  board.position(chess.fen(), false);
+  board.position(chess.fen(), true);
+  var last = chess.history({ verbose: true }).pop();
   var m = current.moves.filter(function (r) { return r.ply === ply - 1; })[0];
   var cat = m && EloAnalysis.CATEGORIES[m.type];
+  EloMarks.show(last && last.from + last.to, m && m.type, m && m.bestMove);
   $id('info').textContent = ply ? 'Ход ' + Math.ceil(ply / 2) + ': ' + current.sans[ply - 1] + (cat ? ' ' + cat.icon + ' ' + cat.label : '') : 'Начальная позиция';
 }
 function open_(game) {
@@ -50,9 +57,14 @@ function open_(game) {
   board.resize();
   board.orientation(game.color === 'w' ? 'white' : 'black');
   var n = game.sans.length || 1, pts = game.moves.map(function (m) {
-    return ((m.ply + 1) / n * 100) + ',' + (30 - EloAnalysis.cpToWinPercent(m.cpAfter) * 0.3);
+    return ((m.ply + 1) / n * 100) + ',' + (EloAnalysis.cpToWinPercent(m.cpAfter) * 0.3);
   });
-  $id('graph').innerHTML = '<polygon points="0,30 0,15 ' + pts.join(' ') + ' 100,30"/><line x1="0" x2="100" y1="15" y2="15"/>';
+  $id('graph').innerHTML = '<polygon points="0,0 0,15 ' + pts.join(' ') + ' 100,0"/><line x1="0" x2="100" y1="15" y2="15"/>' +
+    game.moves.map(function (m, i) {
+      if (['brilliant', 'great', 'mistake', 'miss', 'blunder'].indexOf(m.type) < 0) return '';
+      var c = EloAnalysis.CATEGORIES[m.type], at = 'M' + pts[i] + 'h0';
+      return '<path class="dot" stroke="' + c.color + '" d="' + at + '"><title>Ход ' + (Math.floor(m.ply / 2) + 1) + ' ' + c.icon + '</title></path>';
+    }).join('');
   $id('graph').onclick = function (e) {
     var r = this.getBoundingClientRect();
     show(Math.round((e.clientX - r.left) / r.width * n));
@@ -60,6 +72,11 @@ function open_(game) {
   show(0);
   $id('viewer').scrollIntoView();
 }
+addEventListener('keydown', function (e) {
+  if (/TEXTAREA|INPUT|SELECT/.test(e.target.tagName) || !(current)) return;
+  if (e.key === 'ArrowLeft') show(ply - 1); else if (e.key === 'ArrowRight') show(ply + 1); else return;
+  e.preventDefault();
+});
 if (games.length) {
   var list = $id('list');
   list.textContent = '';

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://narek-d8v.github.io/EloScope/sitemap.xml

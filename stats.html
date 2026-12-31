@@ -4,13 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EloScope — Статистика</title>
+  <meta name="description" content="Статистика ваших шахматных партий.">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./pages.css">
 <script src="./js/prefs.js"></script>
-<link rel="manifest" href="./manifest.webmanifest">
+<link rel="manifest" href="./site.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./img/icons/icon.svg">
+  <link rel="apple-touch-icon" href="./img/icons/apple-touch-icon.png">
+  <link rel="canonical" href="https://narek-d8v.github.io/EloScope/stats.html">
 </head>
 <body>
-<header class="topbar"><div class="brand">◈ EloScope</div><nav class="site-nav"><a href="./index.html">Игра на рейтинг</a><a href="./coach.html">Тренер</a><a href="./stats.html" aria-current=page>Статистика</a><a href="./analyze.html">Анализ</a><a href="./archive.html">Архив</a><a href="./puzzles.html">Задачи</a><a href="./settings.html">Настройки</a></nav></header>
+<header class="topbar"><div class="brand">◈ EloScope</div><nav class="site-nav"></nav><script src="./js/nav.js"></script></header>
 <main class="page"><h1>Статистика</h1><div id="out"></div></main>
 <script src="./js/rating.js"></script>
 <script>
@@ -31,7 +35,7 @@ var out = document.getElementById('out');
   out.appendChild(card);
 });
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="./vendor/chess-0.10.3.min.js"></script>
 <script src="./js/archive.js"></script>
 <script src="./js/extras.js"></script>
 <script src="./js/insights.js"></script>

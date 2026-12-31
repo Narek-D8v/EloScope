@@ -10,12 +10,23 @@
     }, 0);
     return Math.round(sum / own.length);
   }
+  function notify(text) {
+    if (!g.document) return;
+    var n = g.document.body.appendChild(g.document.createElement('div'));
+    n.setAttribute('role', 'alert'); n.textContent = text + '. Скачайте копию в настройках.';
+    n.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:99;padding:12px;border-radius:12px;background:#f0c060;color:#0b0e13;text-align:center';
+    g.setTimeout(function () { n.remove(); }, 8000);
+  }
   function add(game) {
     game.date = new Date().toISOString();
     game.accuracy = accuracy(game.moves, game.color);
     var all = list();
     all.unshift(game);
-    try { localStorage.setItem(KEY, JSON.stringify(all.slice(0, 30))); } catch (e) {}
+    var keep = all.slice(0, 30), dropped = 0;
+    while (keep.length) {
+      try { localStorage.setItem(KEY, JSON.stringify(keep)); break; } catch (e) { keep.pop(); dropped++; }
+    }
+    if (dropped) notify(keep.length ? 'Память заполнена: старые партии удалены из архива (' + dropped + ')' : 'Память заполнена: партия не сохранена в архив');
     return game.accuracy;
   }
   g.EloArchive = { list: list, add: add };

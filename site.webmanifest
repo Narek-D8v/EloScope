@@ -1,0 +1,51 @@
+{
+  "name": "EloScope — шахматы, тренер и уроки дебютов",
+  "short_name": "EloScope",
+  "lang": "ru",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#161512",
+  "theme_color": "#161512",
+  "icons": [
+    {
+      "src": "./img/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./img/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./img/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "./",
+  "description": "Шахматы против Stockfish в браузере: игра на рейтинг, тренер, разбор партий, задачи и уроки дебютов.",
+  "dir": "ltr",
+  "scope": "./",
+  "categories": [
+    "games",
+    "education"
+  ],
+  "shortcuts": [
+    {
+      "name": "Тренер",
+      "url": "./coach.html"
+    },
+    {
+      "name": "Уроки",
+      "url": "./lessons.html"
+    },
+    {
+      "name": "Задачи",
+      "url": "./puzzles.html"
+    }
+  ]
+}

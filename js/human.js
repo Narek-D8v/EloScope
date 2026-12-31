@@ -30,11 +30,8 @@
     /* Дебют играется быстро, взятие в ответ почти сразу, в середине игры бывают долгие раздумья */
     delay: function (state, uci) {
       var ply = state.sans.length, left = state.clockOpponent.remainingMs();
-      var usual = Math.min(9000, state.clockOpponent.baseMs / 70);
-      var ms = usual * (0.4 + Math.random() * 1.2);
-      if (ply < 10) ms = 400 + Math.random() * 1100;
-      else if (state.lastMove && state.lastMove.captured && uci.slice(2, 4) === state.lastMove.to) ms = 500 + Math.random() * 700;
-      else if (Math.random() < 0.1) ms *= 3;
+      /* короткая пауза, чтобы ход был заметен, но без долгих «раздумий» */
+      var ms = ply < 10 ? 250 + Math.random() * 350 : 350 + Math.random() * 650;
       return Math.max(100, Math.min(ms, left * 0.05));
     }
   };

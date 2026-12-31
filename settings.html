@@ -4,13 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EloScope — Настройки</title>
+  <meta name="description" content="Настройки EloScope и резервная копия.">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./pages.css">
 <script src="./js/prefs.js"></script>
-<link rel="manifest" href="./manifest.webmanifest">
+<link rel="manifest" href="./site.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./img/icons/icon.svg">
+  <link rel="apple-touch-icon" href="./img/icons/apple-touch-icon.png">
+  <link rel="canonical" href="https://narek-d8v.github.io/EloScope/settings.html">
 </head>
 <body>
-<header class="topbar"><div class="brand">◈ EloScope</div><nav class="site-nav"><a href="./index.html">Игра на рейтинг</a><a href="./coach.html">Тренер</a><a href="./stats.html">Статистика</a><a href="./analyze.html">Анализ</a><a href="./archive.html">Архив</a><a href="./puzzles.html">Задачи</a><a href="./settings.html" aria-current=page>Настройки</a></nav></header>
+<header class="topbar"><div class="brand">◈ EloScope</div><nav class="site-nav"></nav><script src="./js/nav.js"></script></header>
 <main class="page"><h1>Настройки</h1><div class="card">
 <label>Оценки ходов в игре на рейтинг<input type="checkbox" id="rated"></label>
 <label>Показывать лучший ход<input type="checkbox" id="arrow"></label>
@@ -19,10 +23,12 @@
 <label>Сразу превращать в ферзя<input type="checkbox" id="autoq"></label>
 <label>Доска<select id="board"><option value="wood">Орех</option><option value="maple">Клён</option><option value="marble">Мрамор</option><option value="green">Турнирная зелёная</option><option value="blue">Синий мрамор</option></select></label>
 </div>
-<div class="card"><button class="btn btn-ghost" id="update">Обновить приложение (версия 8)</button>
+<div class="card"><button class="btn btn-ghost" id="update">Обновить приложение</button>
 <button class="btn btn-ghost" id="export">Скачать копию прогресса</button>
 <label>Восстановить из файла<input type="file" id="import" accept=".json"></label><p id="msg" role="status"></p></div></main>
+<script src="./js/version.js"></script>
 <script>
+document.getElementById('update').textContent += ' (версия ' + ELOSCOPE_VERSION + ')';
 ['rated','autoq','pieces','arrow','sound','board'].forEach(function (k) {
   var el = document.getElementById(k), prop = el.type === 'checkbox' ? 'checked' : 'value';
   el[prop] = EloPrefs[k];
@@ -30,13 +36,13 @@
 });
 document.getElementById('update').onclick = function () {
   if (!navigator.onLine) { document.getElementById('msg').textContent = 'Нет сети, обновить нельзя.'; return; }
-  (window.caches ? caches.keys().then(function (k) { return Promise.all(k.map(function (n) { return caches.delete(n); })); }) : Promise.resolve())
+  (window.caches ? caches.keys().then(function (k) { return Promise.all(k.filter(function (n) { return n !== 'eloscope-engine'; }).map(function (n) { return caches.delete(n); })); }) : Promise.resolve())
     .then(function () { location.reload(); });
 };
-var KEYS = ['bullet','blitz','rapid','classical','prefs','archive','solved'].map(function (k) { return 'eloscope_' + k; });
+function keys() { return Object.keys(localStorage).filter(function (k) { return k.indexOf('eloscope_') === 0; }); }
 document.getElementById('export').onclick = function () {
   var data = {};
-  KEYS.forEach(function (k) { if (localStorage.getItem(k)) data[k] = localStorage.getItem(k); });
+  keys().forEach(function (k) { if (localStorage.getItem(k)) data[k] = localStorage.getItem(k); });
   var a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
   a.download = 'eloscope-backup.json';
@@ -44,9 +50,14 @@ document.getElementById('export').onclick = function () {
 };
 document.getElementById('import').onchange = function () {
   var msg = document.getElementById('msg');
-  this.files[0].text().then(function (t) {
+  var file = this.files[0];
+  if (!file) return;
+  file.text().then(function (t) {
     var data = JSON.parse(t);
-    KEYS.forEach(function (k) { if (typeof data[k] === 'string') localStorage.setItem(k, data[k]); });
+    var found = Object.keys(data).filter(function (k) { return k.indexOf('eloscope_') === 0 && typeof data[k] === 'string'; });
+    if (!found.length) throw new Error('empty');
+    try { found.forEach(function (k) { localStorage.setItem(k, data[k]); }); }
+    catch (e) { msg.textContent = 'Не хватило места, копия восстановлена не полностью.'; return; }
     location.reload();
   }).catch(function () { msg.textContent = 'Это не файл копии EloScope.'; });
 };

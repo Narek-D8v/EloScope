@@ -3,14 +3,16 @@
   var TEXT = {
     brilliant: 'Жертва, которая работает.', best: 'Сильнейший ход в позиции.',
     great: 'Почти идеально.', good: 'Нормальный ход, но было чуть точнее.',
-    book: 'Теория дебюта.', inaccuracy: 'Преимущество немного ушло.',
+    book: 'Теория дебюта.', excellent: 'Очень хороший ход.', forced: 'Других ходов не было.',
+    tricky: 'Ловушка: у соперника только один хороший ответ.', miss: 'Был шанс получить гораздо больше.', inaccuracy: 'Преимущество немного ушло.',
     mistake: 'Позиция заметно ухудшилась.', blunder: 'Серьёзный просчёт.'
   };
   var engine, redraw, run = 0, queue = Promise.resolve(), asked, cache = new Map(), audio;
   var C = g.EloCoach = { byPly: {} };
   var box = function () { return document.getElementById('coach'); };
 
-  C.init = function (onUpdate) {
+  C.init = function (onUpdate, boardActions) {
+    actions = boardActions;
     redraw = onUpdate;
     if (document.body.dataset.page !== 'coach' && !g.EloPrefs.rated) { box().hidden = true; return; }
         engine = new g.EloEngine({ workerPath: './engine/stockfish-19-lite-single.js' });
@@ -40,7 +42,7 @@
     if (entry.color === state.color) box().textContent = 'Оцениваю ' + sans[ply] + '…';
     if (entry.color === state.color) {
       badge();
-      mark(uci, '#cbd5e1', '…');
+      g.EloMarks.show(uci);
       /* Теория дебюта видна без расчёта */
       if (A.isBookMove(sans.slice(0, ply), sans[ply])) {
         C.byPly[ply] = { ply: ply, san: sans[ply], color: entry.color, type: 'book', lossCp: 0, isBest: false };
@@ -57,9 +59,13 @@
           var drop = Math.max(0, s * (A.cpToWinPercent(before.cp) - A.cpToWinPercent(after.cp)));
           var isBest = before.bestMove === uci;
           var r = C.byPly[ply] = {
-            ply: ply, san: sans[ply], color: entry.color, bestMove: before.bestMove, isBest: isBest,
+            ply: ply, san: sans[ply], color: entry.color, fenAfter: entry.fenAfter, bestMove: before.bestMove, isBest: isBest,
             lossCp: Math.min(800, Math.max(0, s * (before.cp - after.cp))),
             type: A.classifyMove({
+              forced: legal === 1,
+              winBefore: A.cpToWinPercent(s * before.cp),
+              winAfter: A.cpToWinPercent(s * after.cp),
+              trap: new g.Chess(entry.fenAfter).moves().length > 1 && A.isOnly(after, -s, new g.Chess(entry.fenAfter).moves().length),
               winDrop: drop, isBest: isBest, onlyMove: A.isOnly(before, s, legal),
               isBook: A.isBookMove(sans.slice(0, ply), sans[ply]),
               isMateMissed: before.mate > 0 && (after.mate === null || after.mate > 0),
@@ -67,7 +73,7 @@
             })
           };
           if (state.review) return;
-          if ((r.type === 'mistake' || r.type === 'blunder') && after.bestMove) {
+          if ((r.type === 'mistake' || r.type === 'blunder' || r.type === 'miss') && after.bestMove) {
             var to = after.bestMove.slice(2, 4), piece = new g.Chess(entry.fenAfter).get(to);
             if (piece) r.threat = ' Под ударом ' + { p: 'пешка', n: 'конь', b: 'слон', r: 'ладья', q: 'ферзь', k: 'король' }[piece.type] + ' на ' + to + '.';
           }
@@ -107,7 +113,23 @@
     }).catch(function () {});
   };
 
-  C.show = function (r, uci) {
+  var actions, previewing = false;
+  function refute(fen) {
+    if (previewing) return;
+    previewing = true;
+    var token = run, game = new g.Chess(fen), left = 3;
+    actions.preview(fen);
+    (function step() {
+      evaluate(game.fen()).then(function (r) {
+        if (token !== run || !left-- || !r || !r.bestMove) return done();
+        game.move({ from: r.bestMove.slice(0, 2), to: r.bestMove.slice(2, 4), promotion: r.bestMove[4] || 'q' });
+        setTimeout(function () { actions.preview(game.fen()); setTimeout(step, 700); }, 400);
+      }).catch(done);
+    })();
+    function done() { setTimeout(function () { previewing = false; actions.restore(); }, 1200); }
+  }
+
+  C.show = function (r, uci, review) {
     badge();
     if (!r) return;
     var cat = g.EloAnalysis.CATEGORIES[r.type], el = box();
@@ -115,7 +137,9 @@
     el.style.borderColor = cat.color;
     var head = document.createElement('strong');
     head.style.color = cat.color;
-    head.textContent = cat.icon + ' ' + r.san + ': ' + cat.label.toLowerCase();
+    head.textContent = '[' + cat.icon + '] ' + r.san + ' — ' + cat.label.toLowerCase() + ' ход';
+    if (r.type === 'miss' || r.type === 'inaccuracy' || r.type === 'mistake' || r.type === 'blunder') head.textContent = '[' + cat.icon + '] ' + r.san + ' — ' + cat.label.toLowerCase();
+    el.style.borderLeft = '4px solid ' + cat.color;
     var note = document.createElement('p');
     note.textContent = TEXT[r.type];
     if (!r.isBest && r.type !== 'book' && r.bestMove && g.EloPrefs.arrow && document.body.dataset.page === 'coach') {
@@ -123,19 +147,19 @@
     }
     note.textContent += r.threat || '';
     el.append(head, note);
-    mark(uci, cat.color, cat.icon);
+    mark(uci, cat.color, cat.icon, r.type, review ? r.bestMove : null);
+    if (['inaccuracy', 'mistake', 'miss', 'blunder'].indexOf(r.type) < 0) return;
+    var bar = el.appendChild(document.createElement('div'));
+    bar.className = 'coach-actions';
+    function button(label, run) {
+      var b = bar.appendChild(document.createElement('button'));
+      b.type = 'button'; b.className = 'btn btn-ghost btn-sm'; b.textContent = label; b.onclick = run;
+    }
+    if (actions && r.fenAfter) button('Показать', function () { refute(r.fenAfter); });
+    if (actions && !review && document.body.dataset.page === 'coach') button('Повторить', actions.retry);
   };
 
-  function mark(uci, color, icon) {
-    var sq = document.querySelector('#board .square-' + uci.slice(2, 4));
-    if (!sq) return;
-    var b = document.createElement('i');
-    b.className = 'square-badge';
-    b.style.background = color;
-    b.textContent = icon;
-    sq.appendChild(b);
-  }
-
-  function badge() { document.querySelectorAll('.square-badge').forEach(function (n) { n.remove(); }); }
+  function mark(uci, color, icon, type, best) { g.EloMarks.show(uci, type, best); }
+  function badge() { g.EloMarks.clear(); }
 
 })(window);

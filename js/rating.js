@@ -201,3 +201,8 @@
     updateRating: updateRating
   };
 })(window);
+
+/* Ничья по времени: у победителя голый король, один конь или слон, либо два коня против голого короля */
+window.EloRating.timeoutDraw = function (army, rest) {
+  return army === '' || army === 'n' || army === 'b' || (army === 'nn' && rest === '');
+};
